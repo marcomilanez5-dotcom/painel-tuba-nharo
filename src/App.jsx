@@ -22,7 +22,6 @@ import Eventos from './pages/Eventos'
 import SimuladorBreakEven from './pages/SimuladorBreakEven'
 import Patrocinios from './pages/Patrocinios'
 import Secretaria from './pages/Secretaria'
-import Estudio3D from './pages/Estudio3D'
 
 function Dados({ children }) {
   return <DataProvider>{children}</DataProvider>
@@ -56,7 +55,6 @@ export default function App() {
 
                 <Route element={<SoPresidenciaOuProdutos />}>
                   <Route path="/admin/vendedores" element={<Vendedores />} />
-                  <Route path="/admin/d/produtos/estudio-3d" element={<Estudio3D />} />
                 </Route>
 
                 <Route element={<SoFinanceiro />}>

@@ -18,7 +18,6 @@ import {
   Eye,
   Trophy,
   BarChart3,
-  Palette,
 } from 'lucide-react'
 import Brasao from './Brasao'
 import ModalPrimeiroAcesso from './ModalPrimeiroAcesso'
@@ -135,7 +134,6 @@ function NavConteudo({ aoNavegar }) {
                 {d.slug === 'produtos' && (isPresidencia || role === 'produtos') && (
                   <div className="ml-4 mt-0.5 space-y-0.5 border-l border-line/60 pl-2">
                     <ItemNav to="/admin/d/produtos/pdv-consulta" Icon={Eye} label="PDV móvel — Consulta" aoNavegar={aoNavegar} />
-                    <ItemNav to="/admin/d/produtos/estudio-3d" Icon={Palette} label="Estúdio 3D de Mockups" aoNavegar={aoNavegar} />
                   </div>
                 )}
               </div>
