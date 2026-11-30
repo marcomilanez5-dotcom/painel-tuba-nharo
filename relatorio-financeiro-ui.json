@@ -1,0 +1,26 @@
+{
+  "run": "MWYKQBV3",
+  "prefix": "TESTE_UI_FIN_",
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "skip": 1
+  },
+  "results": [
+    {
+      "test": "env",
+      "status": "INFO",
+      "detail": "url=set anon=set financeiro=missing presidencia=missing"
+    },
+    {
+      "test": "env.financeiro",
+      "status": "FAIL",
+      "detail": "credenciais financeiras ausentes"
+    },
+    {
+      "test": "cleanup",
+      "status": "SKIP",
+      "detail": "sem cliente autenticado"
+    }
+  ]
+}

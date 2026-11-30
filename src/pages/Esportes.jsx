@@ -1,0 +1,666 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Trophy, Users, Dumbbell, CalendarCheck, Plus, Pencil, Trash2, Search,
+  X, Save, RefreshCw, Phone, MapPin, Clock, UserCheck, Percent, DollarSign, Calculator, Banknote,
+} from 'lucide-react'
+import { useToast } from '../context/ToastContext'
+import { brl, numero } from '../lib/format'
+import {
+  FASES, DISCOUNT_TYPES, COST_TYPES, calcularIntermed,
+  listarModalidades, salvarModalidade, excluirModalidade,
+  listarAtletas, salvarAtleta, salvarAtletaModalidades, excluirAtleta,
+  listarSessoesTreino, criarSessaoTreino, excluirSessaoTreino,
+  listarPresencasSessao, upsertPresenca, listarTaxasPresencaPorModalidade,
+} from '../lib/sportsApi'
+import { listarContas, listarCategorias, criarLancamento } from '../lib/financeApi'
+
+const TABS = [
+  { id: 'atletas', label: 'Atletas & Intermed', Icon: Users },
+  { id: 'modalidades', label: 'Modalidades & Custos', Icon: Dumbbell },
+  { id: 'presenca', label: 'Chamada & Presença', Icon: CalendarCheck },
+]
+
+const inputCls = 'field !pl-3 py-2 text-[13px]'
+const hoje = () => new Date().toISOString().slice(0, 10)
+
+function Campo({ label, children, required, className = '' }) {
+  return (
+    <label className={`block ${className}`}>
+      <span className="mb-1 block text-[11px] font-medium text-muted">{label}{required && <span className="text-danger"> *</span>}</span>
+      {children}
+    </label>
+  )
+}
+
+function Modal({ title, subtitle, onClose, children, wide = false }) {
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey) }
+  }, [onClose])
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink-2/90 p-4" role="dialog" aria-modal="true">
+      <div className={`panel relative my-6 w-full ${wide ? 'max-w-3xl' : 'max-w-xl'} p-5 sm:p-6`}>
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <div>
+            {subtitle && <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand">{subtitle}</p>}
+            <h2 className="text-[18px] font-bold">{title}</h2>
+          </div>
+          <button type="button" onClick={onClose} className="press -mr-1 grid size-8 place-items-center text-muted hover:text-bone" aria-label="Fechar"><X size={18} /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function emptyAthlete() {
+  return { id: null, name: '', phase: '', whatsapp: '', discount_type: 'NENHUM', discount_value: 0, discount_reason: '', active: true, modalities: [] }
+}
+function emptyModality() {
+  return { id: null, name: '', coach_name: '', coach_phone: '', coach_cost_type: 'VOLUNTARIO', coach_cost_amount: 0, training_schedule: '', training_location: '', active: true }
+}
+
+export default function Esportes() {
+  const { push } = useToast()
+  const [tab, setTab] = useState('atletas')
+  const [loading, setLoading] = useState(true)
+  const [erro, setErro] = useState('')
+
+  const [modalidades, setModalidades] = useState([])
+  const [atletas, setAtletas] = useState([])
+
+  // filtros atletas
+  const [buscaAtleta, setBuscaAtleta] = useState('')
+  const [filtroMod, setFiltroMod] = useState('')
+  const [baseIntermed, setBaseIntermed] = useState(850)
+
+  // modais
+  const [editAtleta, setEditAtleta] = useState(null)
+  const [editMod, setEditMod] = useState(null)
+  const [salvando, setSalvando] = useState(false)
+
+  // pagamento treinador
+  const [payMod, setPayMod] = useState(null)
+  const [payAccounts, setPayAccounts] = useState([])
+  const [payCategoryId, setPayCategoryId] = useState('')
+  const [payForm, setPayForm] = useState({ amount: 0, account_id: '', entry_date: hoje(), status: 'CONFIRMADO', payment_method: 'PIX' })
+  const [payLoading, setPayLoading] = useState(false)
+  const [paySaving, setPaySaving] = useState(false)
+
+  // presença
+  const [modPresenca, setModPresenca] = useState('')
+  const [sessoes, setSessoes] = useState([])
+  const [sessaoSel, setSessaoSel] = useState('')
+  const [novaData, setNovaData] = useState(hoje())
+  const [presencas, setPresencas] = useState([])
+  const [taxas, setTaxas] = useState({ totalSessions: 0, rates: {} })
+  const [loadingPresenca, setLoadingPresenca] = useState(false)
+
+  const carregar = useCallback(async () => {
+    setLoading(true)
+    setErro('')
+    try {
+      const [mods, ats] = await Promise.all([listarModalidades(), listarAtletas()])
+      setModalidades(mods)
+      setAtletas(ats)
+    } catch (e) {
+      setErro(e?.message || 'Erro ao carregar módulo de esportes.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { carregar() }, [carregar])
+
+  const atletasFiltrados = useMemo(() => {
+    const b = buscaAtleta.trim().toLowerCase()
+    return atletas.filter((a) => {
+      if (filtroMod && !a.modalities?.some((m) => m.modality_id === filtroMod)) return false
+      if (b) {
+        const hay = `${a.name || ''} ${a.phase || ''}`.toLowerCase()
+        if (!hay.includes(b)) return false
+      }
+      return true
+    })
+  }, [atletas, buscaAtleta, filtroMod])
+
+  const gastoMensalTreinadores = useMemo(() => {
+    return modalidades.filter((m) => m.active !== false).reduce((s, m) => {
+      const tipo = String(m.coach_cost_type || 'VOLUNTARIO').toUpperCase()
+      const valor = Number(m.coach_cost_amount || 0)
+      if (tipo === 'MENSAL') return s + valor
+      if (tipo === 'POR_TREINO') return s + valor * 8 // estimativa 8 treinos/mês
+      return s
+    }, 0)
+  }, [modalidades])
+
+  const salvarAtletaHandler = async (e) => {
+    e.preventDefault()
+    if (!editAtleta?.name?.trim()) return push('Nome do atleta é obrigatório.', 'erro')
+    setSalvando(true)
+    try {
+      const saved = await salvarAtleta(editAtleta)
+      await salvarAtletaModalidades(saved.id, editAtleta.modalities || [])
+      push(editAtleta.id ? 'Atleta atualizado.' : 'Atleta cadastrado.')
+      setEditAtleta(null)
+      await carregar()
+    } catch (err) { push(err?.message || 'Erro ao salvar atleta.', 'erro') }
+    finally { setSalvando(false) }
+  }
+
+  const removerAtleta = async (a) => {
+    if (!confirm(`Excluir atleta "${a.name}"?`)) return
+    try { await excluirAtleta(a.id); push('Atleta excluído.'); await carregar() }
+    catch (err) { push(err?.message || 'Erro ao excluir atleta.', 'erro') }
+  }
+
+  const salvarModHandler = async (e) => {
+    e.preventDefault()
+    if (!editMod?.name?.trim()) return push('Nome da modalidade é obrigatório.', 'erro')
+    setSalvando(true)
+    try {
+      await salvarModalidade(editMod)
+      push(editMod.id ? 'Modalidade atualizada.' : 'Modalidade criada.')
+      setEditMod(null)
+      await carregar()
+    } catch (err) { push(err?.message || 'Erro ao salvar modalidade.', 'erro') }
+    finally { setSalvando(false) }
+  }
+
+  const removerMod = async (m) => {
+    if (!confirm(`Excluir modalidade "${m.name}"?`)) return
+    try { await excluirModalidade(m.id); push('Modalidade excluída.'); await carregar() }
+    catch (err) { push(err?.message || 'Erro ao excluir modalidade.', 'erro') }
+  }
+
+  const abrirPagamentoTreinador = async (m) => {
+    const valorSugerido = Math.max(0, Number(m.coach_cost_amount || 0))
+    setPayMod(m)
+    setPayForm({
+      amount: valorSugerido,
+      account_id: '',
+      entry_date: hoje(),
+      status: 'CONFIRMADO',
+      payment_method: 'PIX',
+    })
+    setPayLoading(true)
+    try {
+      const [contas, categorias] = await Promise.all([listarContas(), listarCategorias({ activeOnly: true })])
+      const ativas = (contas || []).filter((c) => c.active !== false)
+      setPayAccounts(ativas)
+      const cat = (categorias || []).find((c) => String(c.slug || '').toLowerCase() === 'arbitragem-treinadores')
+        || (categorias || []).find((c) => /arbitragem|treinador/i.test(String(c.name || '')))
+        || (categorias || []).find((c) => String(c.kind || '').toUpperCase() === 'DESPESA')
+      setPayCategoryId(cat?.id || '')
+      setPayForm((f) => ({ ...f, account_id: ativas[0]?.id || '' }))
+    } catch (err) {
+      push(err?.message || 'Erro ao carregar dados financeiros.', 'erro')
+    } finally {
+      setPayLoading(false)
+    }
+  }
+
+  const confirmarPagamentoTreinador = async (e) => {
+    e.preventDefault()
+    if (!payMod) return
+    if (!payForm.account_id) return push('Selecione a conta de saída.', 'erro')
+    if (!payCategoryId) return push('Categoria financeira "arbitragem-treinadores" não encontrada.', 'erro')
+    const amount = Number(payForm.amount)
+    if (!Number.isFinite(amount) || amount <= 0) return push('Informe um valor válido.', 'erro')
+    setPaySaving(true)
+    try {
+      await criarLancamento({
+        kind: 'DESPESA',
+        status: payForm.status,
+        amount,
+        account_id: payForm.account_id,
+        category_id: payCategoryId,
+        description: `Treinador: ${payMod.coach_name || 'Não informado'} - ${payMod.name}`,
+        payment_method: payForm.payment_method,
+        entry_date: payForm.entry_date || hoje(),
+      })
+      push('Pagamento registrado no Financeiro com sucesso!')
+      setPayMod(null)
+    } catch (err) {
+      push(err?.message || 'Erro ao registrar pagamento.', 'erro')
+    } finally {
+      setPaySaving(false)
+    }
+  }
+
+  // Presença
+  const carregarPresenca = useCallback(async (modId) => {
+    if (!modId) { setSessoes([]); setSessaoSel(''); setPresencas([]); setTaxas({ totalSessions: 0, rates: {} }); return }
+    setLoadingPresenca(true)
+    try {
+      const [ss, tx] = await Promise.all([listarSessoesTreino(modId), listarTaxasPresencaPorModalidade(modId)])
+      setSessoes(ss)
+      setTaxas(tx)
+      if (ss.length && !ss.find((s) => s.id === sessaoSel)) setSessaoSel(ss[0].id)
+      if (!ss.length) setSessaoSel('')
+    } catch (err) { push(err?.message || 'Erro ao carregar presença.', 'erro') }
+    finally { setLoadingPresenca(false) }
+  }, [push, sessaoSel])
+
+  useEffect(() => { if (tab === 'presenca') carregarPresenca(modPresenca) }, [tab, modPresenca]) // eslint-disable-line
+
+  useEffect(() => {
+    if (!sessaoSel) { setPresencas([]); return }
+    listarPresencasSessao(sessaoSel).then(setPresencas).catch((e) => push(e?.message || 'Erro ao carregar presenças.', 'erro'))
+  }, [sessaoSel, push])
+
+  const atletasDaModalidade = useMemo(() => {
+    if (!modPresenca) return []
+    return atletas.filter((a) => a.modalities?.some((m) => m.modality_id === modPresenca))
+  }, [atletas, modPresenca])
+
+  const statusPresenca = (athleteId) => presencas.find((p) => p.athlete_id === athleteId)?.status || null
+
+  const marcarPresenca = async (athleteId, status) => {
+    if (!sessaoSel) return
+    try {
+      const saved = await upsertPresenca({ session_id: sessaoSel, athlete_id: athleteId, status })
+      setPresencas((prev) => {
+        const idx = prev.findIndex((p) => p.athlete_id === athleteId)
+        if (idx >= 0) { const n = [...prev]; n[idx] = saved; return n }
+        return [...prev, saved]
+      })
+      const tx = await listarTaxasPresencaPorModalidade(modPresenca)
+      setTaxas(tx)
+    } catch (err) { push(err?.message || 'Erro ao marcar presença.', 'erro') }
+  }
+
+  const criarSessao = async () => {
+    if (!modPresenca) return push('Selecione uma modalidade.', 'erro')
+    if (!novaData) return push('Informe a data do treino.', 'erro')
+    try {
+      const s = await criarSessaoTreino({ modality_id: modPresenca, training_date: novaData })
+      setSessoes((prev) => [s, ...prev])
+      setSessaoSel(s.id)
+      push('Sessão de treino criada.')
+    } catch (err) { push(err?.message || 'Erro ao criar sessão.', 'erro') }
+  }
+
+  const removerSessao = async (id) => {
+    if (!confirm('Excluir esta sessão de treino?')) return
+    try {
+      await excluirSessaoTreino(id)
+      setSessoes((prev) => prev.filter((s) => s.id !== id))
+      if (sessaoSel === id) setSessaoSel('')
+      const tx = await listarTaxasPresencaPorModalidade(modPresenca)
+      setTaxas(tx)
+      push('Sessão excluída.')
+    } catch (err) { push(err?.message || 'Erro ao excluir sessão.', 'erro') }
+  }
+
+  const setA = (k, v) => setEditAtleta((o) => ({ ...o, [k]: v }))
+  const setM = (k, v) => setEditMod((o) => ({ ...o, [k]: v }))
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">Diretoria · esportes</p>
+          <h1 className="mt-1 flex items-center gap-2 text-[28px] font-extrabold uppercase leading-none tracking-tight [font-stretch:108%] sm:text-[34px]">
+            <Trophy size={26} className="text-brand" /> Esportes
+          </h1>
+          <p className="mt-1.5 text-[12px] text-muted">Atletas, modalidades, custos de treinador e presença em treinos.</p>
+        </div>
+        <button type="button" onClick={carregar} className="press self-start border border-line px-3 py-2 text-[12px] text-muted hover:text-bone inline-flex items-center gap-2"><RefreshCw size={14} /> Atualizar</button>
+      </header>
+
+      <div className="flex flex-wrap gap-1.5">
+        {TABS.map((t) => {
+          const Icon = t.Icon
+          return (
+            <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`press border px-3 py-2 text-[12px] font-medium inline-flex items-center gap-2 ${tab === t.id ? 'border-brand/60 bg-brand/12 text-brand' : 'border-line bg-panel/30 text-muted hover:text-bone'}`}>
+              <Icon size={14} /> {t.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {erro && <div className="border border-danger/35 bg-danger/10 px-3 py-2.5 text-[12px] text-danger">{erro}</div>}
+      {loading ? (
+        <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-16 animate-pulse border border-line/50 bg-panel/30" />)}</div>
+      ) : (
+        <>
+          {tab === 'atletas' && (
+            <div className="space-y-4">
+              <section className="panel p-4 sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-brand flex items-center gap-1.5"><Calculator size={13} /> Simulador Intermed</p>
+                    <p className="mt-1 text-[12px] text-muted">Insira o valor base do pacote e veja o valor líquido por atleta.</p>
+                  </div>
+                  <Campo label="Valor base do pacote (R$)">
+                    <input type="number" min="0" step="0.01" value={baseIntermed} onChange={(e) => setBaseIntermed(e.target.value)} className={`${inputCls} w-40`} />
+                  </Campo>
+                </div>
+              </section>
+
+              <section className="panel p-4 sm:p-5">
+                <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex flex-1 flex-col gap-2 sm:flex-row">
+                    <div className="relative flex-1">
+                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted/70" />
+                      <input value={buscaAtleta} onChange={(e) => setBuscaAtleta(e.target.value)} placeholder="Buscar por nome ou fase..." className={`${inputCls} !pl-9`} />
+                    </div>
+                    <select value={filtroMod} onChange={(e) => setFiltroMod(e.target.value)} className={`${inputCls} sm:w-56`}>
+                      <option value="">Todas modalidades</option>
+                      {modalidades.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                  </div>
+                  <button type="button" onClick={() => setEditAtleta(emptyAthlete())} className="press cut bg-brand px-4 py-2 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Plus size={14} /> Novo atleta</button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[860px] text-left text-[12px]">
+                    <thead><tr className="border-b border-line/70 text-muted">
+                      <th className="py-2 pr-3">Atleta</th><th className="py-2 pr-3">Fase</th><th className="py-2 pr-3">Modalidades</th><th className="py-2 pr-3">Desconto</th><th className="py-2 pr-3">Líquido Intermed</th><th className="py-2 text-right">Ações</th>
+                    </tr></thead>
+                    <tbody>
+                      {atletasFiltrados.length === 0 ? (
+                        <tr><td colSpan={6} className="py-6 text-center text-muted">Nenhum atleta encontrado.</td></tr>
+                      ) : atletasFiltrados.map((a) => {
+                        const calc = calcularIntermed(baseIntermed, a)
+                        return (
+                          <tr key={a.id} className="border-b border-line/30 last:border-0">
+                            <td className="py-2.5 pr-3">
+                              <p className="font-medium text-bone">{a.name}</p>
+                              {a.whatsapp && <p className="text-[11px] text-muted">{a.whatsapp}</p>}
+                            </td>
+                            <td className="py-2.5 pr-3 text-muted">{a.phase || '—'}</td>
+                            <td className="py-2.5 pr-3">
+                              <div className="flex flex-wrap gap-1">
+                                {(a.modalities || []).map((m) => (
+                                  <span key={m.modality_id} className={`border px-1.5 py-0.5 text-[10px] ${m.is_captain ? 'border-gold/40 text-gold' : 'border-line/70 text-muted'}`}>
+                                    {m.name}{m.is_captain ? ' (C)' : ''}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-2.5 pr-3 text-muted">
+                              {a.discount_type === 'NENHUM' ? '—' : (
+                                <div>
+                                  <p className="text-bone/90">{DISCOUNT_TYPES.find((d) => d.value === a.discount_type)?.label}</p>
+                                  {a.discount_value ? <p className="text-[11px]">{a.discount_type === 'DESCONTO_PCT' ? `${a.discount_value}%` : brl(a.discount_value)}</p> : null}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-3 tnum font-semibold text-gold">{brl(calc.final)}</td>
+                            <td className="py-2.5">
+                              <div className="flex justify-end gap-2">
+                                <button type="button" onClick={() => setEditAtleta({ ...emptyAthlete(), ...a, modalities: a.modalities || [] })} className="press border border-line px-2 py-1.5 text-muted hover:text-bone"><Pencil size={13} /></button>
+                                <button type="button" onClick={() => removerAtleta(a)} className="press border border-danger/30 px-2 py-1.5 text-danger hover:bg-danger/10"><Trash2 size={13} /></button>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {tab === 'modalidades' && (
+            <div className="space-y-4">
+              <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="panel p-4"><p className="text-[10.5px] uppercase tracking-[0.14em] text-muted">Modalidades</p><p className="mt-1 text-[24px] font-extrabold tnum text-bone">{numero(modalidades.length)}</p></div>
+                <div className="panel p-4 sm:col-span-2 xl:col-span-3"><p className="text-[10.5px] uppercase tracking-[0.14em] text-muted">Gasto Estimado Mensal com Treinadores</p><p className="mt-1 text-[24px] font-extrabold tnum text-gold">{brl(gastoMensalTreinadores)}</p><p className="text-[11px] text-muted mt-1">Mensal: valor integral. Por treino: estimativa de 8 treinos/mês. Voluntário: R$ 0.</p></div>
+              </section>
+
+              <div className="flex justify-end">
+                <button type="button" onClick={() => setEditMod(emptyModality())} className="press cut bg-brand px-4 py-2 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Plus size={14} /> Nova modalidade</button>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {modalidades.map((m) => (
+                  <div key={m.id} className="panel p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-[16px] font-bold text-bone">{m.name}</h3>
+                        <p className="text-[11px] text-muted">{String(m.coach_cost_type) === 'VOLUNTARIO' ? 'Voluntário' : `${COST_TYPES.find((c) => c.value === m.coach_cost_type)?.label || m.coach_cost_type} · ${brl(m.coach_cost_amount)}`}</p>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button type="button" onClick={() => setEditMod({ ...emptyModality(), ...m })} className="press border border-line px-2 py-1.5 text-muted hover:text-bone"><Pencil size={13} /></button>
+                        <button type="button" onClick={() => removerMod(m)} className="press border border-danger/30 px-2 py-1.5 text-danger hover:bg-danger/10"><Trash2 size={13} /></button>
+                      </div>
+                    </div>
+                    <div className="mt-3 space-y-1.5 text-[12px] text-muted">
+                      {m.coach_name && <p className="flex items-center gap-2"><UserCheck size={13} className="text-brand" /> {m.coach_name}</p>}
+                      {m.coach_phone && <p className="flex items-center gap-2"><Phone size={13} className="text-brand" /> {m.coach_phone}</p>}
+                      {m.training_location && <p className="flex items-center gap-2"><MapPin size={13} className="text-brand" /> {m.training_location}</p>}
+                      {m.training_schedule && <p className="flex items-center gap-2"><Clock size={13} className="text-brand" /> {m.training_schedule}</p>}
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-line/50">
+                      <button
+                        type="button"
+                        onClick={() => abrirPagamentoTreinador(m)}
+                        disabled={String(m.coach_cost_type) === 'VOLUNTARIO' || Number(m.coach_cost_amount || 0) <= 0}
+                        className="press w-full inline-flex items-center justify-center gap-2 border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={String(m.coach_cost_type) === 'VOLUNTARIO' || Number(m.coach_cost_amount || 0) <= 0 ? 'Indisponível para voluntário ou valor zerado' : 'Lançar pagamento no Financeiro'}
+                      >
+                        <Banknote size={14} /> 💸 Lançar Pagamento
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {modalidades.length === 0 && <p className="text-[12px] text-muted">Nenhuma modalidade cadastrada.</p>}
+              </div>
+            </div>
+          )}
+
+          {tab === 'presenca' && (
+            <div className="space-y-4">
+              <section className="panel p-4 sm:p-5">
+                <div className="grid gap-3 md:grid-cols-[1fr_auto_auto_auto] md:items-end">
+                  <Campo label="Modalidade">
+                    <select value={modPresenca} onChange={(e) => { setModPresenca(e.target.value); setSessaoSel('') }} className={inputCls}>
+                      <option value="">Selecione...</option>
+                      {modalidades.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                  </Campo>
+                  <Campo label="Data do treino">
+                    <input type="date" value={novaData} onChange={(e) => setNovaData(e.target.value)} className={inputCls} />
+                  </Campo>
+                  <button type="button" onClick={criarSessao} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Plus size={14} /> Criar sessão</button>
+                  {sessaoSel && <button type="button" onClick={() => removerSessao(sessaoSel)} className="press border border-danger/30 px-4 py-2.5 text-[12px] text-danger hover:bg-danger/10 inline-flex items-center gap-2"><Trash2 size={14} /> Excluir sessão</button>}
+                </div>
+              </section>
+
+              {modPresenca && (
+                <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+                  <section className="panel p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted mb-3">Sessões</p>
+                    <div className="space-y-1.5 max-h-[420px] overflow-auto">
+                      {loadingPresenca ? <p className="text-[12px] text-muted">Carregando...</p> : sessoes.length === 0 ? <p className="text-[12px] text-muted">Nenhuma sessão.</p> : sessoes.map((s) => (
+                        <button key={s.id} type="button" onClick={() => setSessaoSel(s.id)} className={`w-full text-left border px-3 py-2 text-[12px] ${sessaoSel === s.id ? 'border-brand/60 bg-brand/10 text-brand' : 'border-line/60 text-muted hover:text-bone'}`}>
+                          {new Date(`${s.training_date}T00:00:00`).toLocaleDateString('pt-BR')}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="panel p-4 sm:p-5">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Chamada rápida</p>
+                      <p className="text-[11px] text-muted">Sessões registradas: <span className="text-bone font-semibold">{numero(taxas.totalSessions)}</span></p>
+                    </div>
+                    {!sessaoSel ? <p className="text-[12px] text-muted">Crie ou selecione uma sessão.</p> : atletasDaModalidade.length === 0 ? <p className="text-[12px] text-muted">Nenhum atleta vinculado a esta modalidade.</p> : (
+                      <div className="space-y-2">
+                        {atletasDaModalidade.map((a) => {
+                          const st = statusPresenca(a.id)
+                          const rate = taxas.rates[a.id]?.rate ?? 0
+                          return (
+                            <div key={a.id} className="flex flex-col gap-2 border border-line/50 bg-ink/20 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                              <div>
+                                <p className="text-[13px] font-medium text-bone">{a.name} {a.modalities?.find((m) => m.modality_id === modPresenca)?.is_captain ? <span className="text-gold text-[11px]">(Capitão)</span> : null}</p>
+                                <p className="text-[11px] text-muted">Presença: <span className={rate >= 75 ? 'text-emerald-400' : rate >= 50 ? 'text-gold' : 'text-rose-400'}>{rate.toFixed(0)}%</span></p>
+                              </div>
+                              <div className="flex gap-2">
+                                <button type="button" onClick={() => marcarPresenca(a.id, 'PRESENTE')} className={`press border px-3 py-1.5 text-[11px] font-semibold ${st === 'PRESENTE' ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-400' : 'border-line text-muted hover:text-bone'}`}>Presente</button>
+                                <button type="button" onClick={() => marcarPresenca(a.id, 'FALTA')} className={`press border px-3 py-1.5 text-[11px] font-semibold ${st === 'FALTA' ? 'border-rose-400/50 bg-rose-400/15 text-rose-400' : 'border-line text-muted hover:text-bone'}`}>Falta</button>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {editAtleta && (
+        <Modal title={editAtleta.id ? 'Editar atleta' : 'Novo atleta'} subtitle="Esportes" onClose={() => !salvando && setEditAtleta(null)} wide>
+          <form onSubmit={salvarAtletaHandler} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo label="Nome" required><input value={editAtleta.name} onChange={(e) => setA('name', e.target.value)} className={inputCls} required /></Campo>
+              <Campo label="Fase">
+                <select value={editAtleta.phase || ''} onChange={(e) => setA('phase', e.target.value)} className={inputCls}>
+                  <option value="">Selecione...</option>
+                  {FASES.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+              </Campo>
+              <Campo label="WhatsApp"><input value={editAtleta.whatsapp || ''} onChange={(e) => setA('whatsapp', e.target.value)} className={inputCls} placeholder="(00) 00000-0000" /></Campo>
+              <Campo label="Tipo de desconto Intermed">
+                <select value={editAtleta.discount_type || 'NENHUM'} onChange={(e) => setA('discount_type', e.target.value)} className={inputCls}>
+                  {DISCOUNT_TYPES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+                </select>
+              </Campo>
+              <Campo label="Valor do desconto / valor final"><input type="number" min="0" step="0.01" value={editAtleta.discount_value ?? 0} onChange={(e) => setA('discount_value', e.target.value)} className={inputCls} /></Campo>
+              <Campo label="Motivo do desconto"><input value={editAtleta.discount_reason || ''} onChange={(e) => setA('discount_reason', e.target.value)} className={inputCls} /></Campo>
+            </div>
+
+            <div>
+              <p className="mb-2 text-[11px] font-medium text-muted">Modalidades vinculadas (capitão)</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {modalidades.map((m) => {
+                  const linked = (editAtleta.modalities || []).find((x) => x.modality_id === m.id)
+                  return (
+                    <div key={m.id} className={`border px-3 py-2 ${linked ? 'border-brand/40 bg-brand/5' : 'border-line/60'}`}>
+                      <label className="flex items-center justify-between gap-3 text-[12px]">
+                        <span className="flex items-center gap-2">
+                          <input type="checkbox" checked={!!linked} onChange={(e) => {
+                            const checked = e.target.checked
+                            setEditAtleta((o) => {
+                              const cur = o.modalities || []
+                              if (checked) return { ...o, modalities: [...cur, { modality_id: m.id, is_captain: false }] }
+                              return { ...o, modalities: cur.filter((x) => x.modality_id !== m.id) }
+                            })
+                          }} />
+                          {m.name}
+                        </span>
+                        {linked && (
+                          <span className="flex items-center gap-1 text-[11px] text-muted">
+                            Capitão
+                            <input type="checkbox" checked={!!linked.is_captain} onChange={(e) => {
+                              const checked = e.target.checked
+                              setEditAtleta((o) => ({ ...o, modalities: (o.modalities || []).map((x) => x.modality_id === m.id ? { ...x, is_captain: checked } : x) }))
+                            }} />
+                          </span>
+                        )}
+                      </label>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setEditAtleta(null)} disabled={salvando} className="press border border-line px-4 py-2.5 text-[12px] font-semibold text-muted hover:text-bone disabled:opacity-50">Cancelar</button>
+              <button type="submit" disabled={salvando} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] disabled:opacity-60 inline-flex items-center gap-2"><Save size={14} /> {salvando ? 'Salvando...' : 'Salvar atleta'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {editMod && (
+        <Modal title={editMod.id ? 'Editar modalidade' : 'Nova modalidade'} subtitle="Esportes" onClose={() => !salvando && setEditMod(null)}>
+          <form onSubmit={salvarModHandler} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo label="Nome" required className="sm:col-span-2"><input value={editMod.name} onChange={(e) => setM('name', e.target.value)} className={inputCls} required /></Campo>
+              <Campo label="Técnico"><input value={editMod.coach_name || ''} onChange={(e) => setM('coach_name', e.target.value)} className={inputCls} /></Campo>
+              <Campo label="Telefone/WhatsApp do técnico"><input value={editMod.coach_phone || ''} onChange={(e) => setM('coach_phone', e.target.value)} className={inputCls} /></Campo>
+              <Campo label="Local do treino"><input value={editMod.training_location || ''} onChange={(e) => setM('training_location', e.target.value)} className={inputCls} /></Campo>
+              <Campo label="Horários de treino"><input value={editMod.training_schedule || ''} onChange={(e) => setM('training_schedule', e.target.value)} className={inputCls} placeholder="Ex: Ter/Qui 19h" /></Campo>
+              <Campo label="Tipo de custo do técnico">
+                <select value={editMod.coach_cost_type || 'VOLUNTARIO'} onChange={(e) => setM('coach_cost_type', e.target.value)} className={inputCls}>
+                  {COST_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              </Campo>
+              <Campo label="Valor do técnico (R$)"><input type="number" min="0" step="0.01" value={editMod.coach_cost_amount ?? 0} onChange={(e) => setM('coach_cost_amount', e.target.value)} className={inputCls} /></Campo>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setEditMod(null)} disabled={salvando} className="press border border-line px-4 py-2.5 text-[12px] font-semibold text-muted hover:text-bone disabled:opacity-50">Cancelar</button>
+              <button type="submit" disabled={salvando} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] disabled:opacity-60 inline-flex items-center gap-2"><Save size={14} /> {salvando ? 'Salvando...' : 'Salvar modalidade'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {payMod && (
+        <Modal title={`Pagamento de Treinador - ${payMod.name}`} subtitle="Financeiro" onClose={() => !paySaving && setPayMod(null)}>
+          {payLoading ? (
+            <p className="text-[12px] text-muted">Carregando dados financeiros...</p>
+          ) : (
+            <form onSubmit={confirmarPagamentoTreinador} className="space-y-4">
+              <div className="border border-line/70 bg-ink/30 px-3 py-3 text-[12px] space-y-1.5">
+                <p><span className="text-muted">Treinador:</span> <span className="text-bone font-medium">{payMod.coach_name || 'Não informado'}</span></p>
+                <p><span className="text-muted">Tipo de custo:</span> <span className="text-bone font-medium">{COST_TYPES.find((c) => c.value === payMod.coach_cost_type)?.label || payMod.coach_cost_type}</span></p>
+                <p><span className="text-muted">Valor sugerido:</span> <span className="text-gold font-semibold tnum">{brl(payMod.coach_cost_amount)}</span></p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Campo label="Conta de saída" required className="sm:col-span-2">
+                  <select value={payForm.account_id} onChange={(e) => setPayForm((f) => ({ ...f, account_id: e.target.value }))} className={inputCls} required>
+                    <option value="">Selecione...</option>
+                    {payAccounts.map((c) => <option key={c.id} value={c.id}>{c.name} {c.kind ? `(${c.kind})` : ''}</option>)}
+                  </select>
+                </Campo>
+                <Campo label="Valor (R$)" required>
+                  <input type="number" min="0.01" step="0.01" value={payForm.amount} onChange={(e) => setPayForm((f) => ({ ...f, amount: e.target.value }))} className={inputCls} required />
+                </Campo>
+                <Campo label="Data do pagamento" required>
+                  <input type="date" value={payForm.entry_date} onChange={(e) => setPayForm((f) => ({ ...f, entry_date: e.target.value }))} className={inputCls} required />
+                </Campo>
+                <Campo label="Status do lançamento">
+                  <select value={payForm.status} onChange={(e) => setPayForm((f) => ({ ...f, status: e.target.value }))} className={inputCls}>
+                    <option value="CONFIRMADO">CONFIRMADO (pago agora)</option>
+                    <option value="PREVISTO">PREVISTO (conta a pagar)</option>
+                  </select>
+                </Campo>
+                <Campo label="Forma de pagamento">
+                  <select value={payForm.payment_method} onChange={(e) => setPayForm((f) => ({ ...f, payment_method: e.target.value }))} className={inputCls}>
+                    <option value="PIX">PIX</option>
+                    <option value="DINHEIRO">DINHEIRO</option>
+                  </select>
+                </Campo>
+              </div>
+
+              {!payCategoryId && (
+                <p className="text-[11px] text-danger">Categoria "arbitragem-treinadores" não encontrada. Cadastre/ative no Financeiro para lançar.</p>
+              )}
+
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setPayMod(null)} disabled={paySaving} className="press border border-line px-4 py-2.5 text-[12px] font-semibold text-muted hover:text-bone disabled:opacity-50">Cancelar</button>
+                <button type="submit" disabled={paySaving || !payCategoryId} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] disabled:opacity-60 inline-flex items-center gap-2">
+                  <Banknote size={14} /> {paySaving ? 'Registrando...' : 'Confirmar lançamento'}
+                </button>
+              </div>
+            </form>
+          )}
+        </Modal>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,51 @@
+{
+  "timestamp": "2026-11-27T16:54:20.393Z",
+  "prefix": "TESTE_USER_",
+  "summary": {
+    "pass": 6,
+    "fail": 0,
+    "skip": 0,
+    "info": 1
+  },
+  "checks": [
+    {
+      "test": "env",
+      "status": "INFO",
+      "detail": "url=set anon=set"
+    },
+    {
+      "test": "auth.presidencia",
+      "status": "PASS",
+      "detail": "role=presidencia id=f6de3e79-a3ee-41a1-820f-521f2e1ccd7d"
+    },
+    {
+      "test": "auth.financeiro",
+      "status": "PASS",
+      "detail": "role=financeiro id=a7aad5c8-66f3-4c8a-b10b-02c366e0c3a5"
+    },
+    {
+      "test": "auth.produtos",
+      "status": "PASS",
+      "detail": "role=produtos id=40d9915e-f90a-40e2-b421-a86b4aba9414"
+    },
+    {
+      "test": "rbac.provisionar_perfil.presidencia",
+      "status": "PASS",
+      "detail": "gate de presidência passou; FK/schema bloqueou mutação segura: 23503 insert or update on table \"profiles\" violates foreign key constraint \"profiles_id_fkey\""
+    },
+    {
+      "test": "rbac.provisionar_perfil.financeiro",
+      "status": "PASS",
+      "detail": "42501 Somente a presidência pode criar ou atualizar perfis."
+    },
+    {
+      "test": "rbac.provisionar_perfil.produtos",
+      "status": "PASS",
+      "detail": "42501 Somente a presidência pode criar ou atualizar perfis."
+    }
+  ],
+  "notes": [
+    "Presidência pode passar pelo gate; se FK auth.users bloquear UUID aleatório, 23503 é tratado como PASS de autorização sem mutação.",
+    "Somente dados TESTE_USER_ são alvo de cleanup."
+  ]
+}

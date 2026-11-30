@@ -1,0 +1,28 @@
+{
+  "run": "MWYLVE4G",
+  "prefix": "TESTE_ANEXO_FIN_",
+  "timestamp": "2026-11-27T06:33:51.427Z",
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "skip": 1,
+    "info": 1
+  },
+  "checks": [
+    {
+      "test": "env",
+      "status": "INFO",
+      "detail": "url=set anon=set financeiro=missing"
+    },
+    {
+      "test": "env.financeiro",
+      "status": "FAIL",
+      "detail": "E2E_EMAIL_FINANCEIRO/E2E_PASSWORD_FINANCEIRO ausentes"
+    },
+    {
+      "test": "cleanup",
+      "status": "SKIP",
+      "detail": "sem cliente autenticado"
+    }
+  ]
+}

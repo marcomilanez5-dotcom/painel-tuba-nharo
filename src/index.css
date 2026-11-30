@@ -1,0 +1,459 @@
+@import 'tailwindcss';
+
+/* ------------------------------------------------------------------
+   Tubá-Nharô · sistema visual
+   O brasão dita a paleta: azul-tinta profundo, ciano elétrico,
+   osso branco. Ouro entra só onde há dinheiro ou presidência.
+------------------------------------------------------------------ */
+
+@theme {
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-ink: #060d17;
+  --color-ink-2: #040a12;
+  --color-panel: #0c1b2e;
+  --color-panel-2: #0a1626;
+  --color-line: #16324a;
+  --color-brand: #38b6ff;
+  --color-gold: #e9b949;
+  --color-bone: #eaf2fb;
+  --color-muted: #8ba1b8;
+  --color-danger: #ff5a6a;
+
+  --radius-card: 2px;
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    background: var(--color-ink);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-ink);
+    color: var(--color-bone);
+    font-family: var(--font-sans);
+    font-synthesis-weight: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-brand) 35%, transparent);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  input::placeholder {
+    color: color-mix(in srgb, var(--color-muted) 80%, transparent);
+  }
+
+  /* Barra de rolagem discreta, na cor da estrutura */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #1b3a56 transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1b3a56;
+    border-radius: 8px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Estruturas                                                          */
+/* ------------------------------------------------------------------ */
+
+.panel {
+  position: relative;
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 2px;
+}
+
+.panel-flat {
+  background: var(--color-panel-2);
+  border: 1px solid var(--color-line);
+  border-radius: 2px;
+}
+
+/* Corte diagonal no canto: a marca do brasão, não um card arredondado */
+.cut {
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+}
+.cut-lg {
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%);
+}
+.cut-tl {
+  clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px);
+}
+
+/* Hachura técnica: preenche áreas gráficas sem inventar fotos de produto */
+.hatch {
+  background-image:
+    repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-brand) 13%, transparent) 0 1px,
+      transparent 1px 8px
+    ),
+    radial-gradient(120% 100% at 50% 0%, rgba(56, 182, 255, 0.09), transparent 70%);
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(56, 182, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 182, 255, 0.055) 1px, transparent 1px);
+  background-size: 58px 58px;
+}
+
+.rays {
+  background:
+    conic-gradient(
+      from 210deg at 50% 50%,
+      transparent 0deg,
+      rgba(56, 182, 255, 0.09) 8deg,
+      transparent 16deg,
+      transparent 34deg,
+      rgba(56, 182, 255, 0.06) 40deg,
+      transparent 48deg,
+      transparent 72deg,
+      rgba(233, 185, 73, 0.05) 78deg,
+      transparent 86deg,
+      transparent 360deg
+    );
+}
+
+/* Grão sutil sobre tudo: o brasão é impresso, não é um gradiente de SaaS */
+.grain::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.65'/%3E%3C/svg%3E");
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Movimento · durações medidas (UI: 100–330 ms; press: 90 ms)          */
+/* ------------------------------------------------------------------ */
+
+@keyframes crest-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.5) rotate(-4deg);
+    filter: blur(8px);
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wipe-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.38);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(102%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2.5%, -3%, 0) scale(1.06);
+  }
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(-102%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes load-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+@keyframes stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.anim-crest {
+  animation: crest-in 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.anim-rise {
+  animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-wipe {
+  animation: wipe-down 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-slide-left {
+  animation: slide-left 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-sheet {
+  animation: sheet-up 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.anim-toast {
+  animation: toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-pop {
+  animation: pop 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.anim-drift {
+  animation: drift 18s ease-in-out infinite;
+}
+.anim-spin-slow {
+  animation: spin-slow 70s linear infinite;
+}
+.anim-bar {
+  transform-origin: bottom;
+  animation: bar-grow 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-pulse-soft {
+  animation: pulse-soft 2.6s ease-in-out infinite;
+}
+.anim-drawer {
+  animation: drawer-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-load {
+  animation: load-slide 1.35s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+.stagger-enter > * {
+  animation: stagger-in 120ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.stagger-enter > *:nth-child(1) { animation-delay: 0ms; }
+.stagger-enter > *:nth-child(2) { animation-delay: 40ms; }
+.stagger-enter > *:nth-child(3) { animation-delay: 80ms; }
+.stagger-enter > *:nth-child(4) { animation-delay: 120ms; }
+.stagger-enter > *:nth-child(5) { animation-delay: 120ms; }
+.stagger-enter > *:nth-child(n+6) { animation-delay: 120ms; }
+
+.progress-smooth {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), width 180ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.check-path {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: draw 420ms 120ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Toque físico */
+.press {
+  transition:
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 160ms ease-out,
+    border-color 160ms ease-out,
+    color 160ms ease-out;
+  will-change: transform;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"]:not([aria-disabled="true"]) {
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active,
+[role="tab"]:not([aria-disabled="true"]):active {
+  transform: scale(0.98);
+}
+
+/* Transição entre rotas: corte seco com deslocamento, sem fade de seção */
+.route-in {
+  animation: rise 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ------------------------------------------------------------------ */
+/* Utilidades específicas                                              */
+/* ------------------------------------------------------------------ */
+
+.field {
+  width: 100%;
+  background: #081422;
+  border: 1px solid var(--color-line);
+  border-radius: 2px;
+  padding: 0.8rem 0.9rem 0.8rem 2.6rem;
+  font-size: 0.95rem;
+  transition:
+    border-color 160ms ease-out,
+    box-shadow 160ms ease-out,
+    background-color 160ms ease-out;
+}
+.field:hover {
+  border-color: #1e4262;
+}
+.field:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--color-brand) 65%, transparent);
+  box-shadow: 0 0 0 3px rgba(56, 182, 255, 0.12);
+  background: #091726;
+}
+.field[aria-invalid='true'] {
+  border-color: rgba(255, 90, 106, 0.6);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
