@@ -21,7 +21,8 @@ export async function listarPosts() {
   const { data, error } = await supabase
     .from('marketing_posts')
     .select('*')
-    .order('scheduled_at', { ascending: false, nullsFirst: false })
+    .order('publish_date', { ascending: false, nullsFirst: false })
+    .order('publish_time', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
   if (error) throw msgErro(error, 'Erro ao carregar posts.')
   return data ?? []
@@ -34,7 +35,8 @@ export async function salvarPost(payload) {
     caption: clean(payload.caption) || null,
     format: FORMATS.has(String(payload.format).toUpperCase()) ? String(payload.format).toUpperCase() : 'FEED',
     status: STATUS.has(String(payload.status).toUpperCase()) ? String(payload.status).toUpperCase() : 'IDEIA',
-    scheduled_at: payload.scheduled_at ? new Date(payload.scheduled_at).toISOString() : null,
+    publish_date: clean(payload.publish_date) || null,
+    publish_time: clean(payload.publish_time) || null,
     responsible: clean(payload.responsible) || null,
     asset_url: clean(payload.asset_url) || null,
     event_id: payload.event_id || null,

@@ -5,7 +5,8 @@ create table if not exists public.marketing_posts (
   caption text,
   format text not null check (format in ('REELS','CARROSSEL','FEED','STORIES')) default 'FEED',
   status text not null check (status in ('IDEIA','EM_PRODUCAO','APROVACAO','AGENDADO','POSTADO')) default 'IDEIA',
-  scheduled_at timestamptz,
+  publish_date date,
+  publish_time time,
   responsible text,
   asset_url text,
   event_id uuid references public.parties_events(id) on delete set null,
@@ -15,7 +16,7 @@ create table if not exists public.marketing_posts (
 );
 
 create index if not exists idx_marketing_posts_status on public.marketing_posts(status);
-create index if not exists idx_marketing_posts_scheduled_at on public.marketing_posts(scheduled_at desc);
+create index if not exists idx_marketing_posts_publish_date on public.marketing_posts(publish_date desc);
 create index if not exists idx_marketing_posts_format on public.marketing_posts(format);
 
 create table if not exists public.marketing_media_links (
