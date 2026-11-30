@@ -6,6 +6,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js'
 import { ArrowLeft, Camera, Upload, RotateCcw, Shirt, AlertTriangle } from 'lucide-react'
 
+const MODELS = [
+  { id: 'camiseta', label: '👕 Camiseta', path: '/shirt_baked.glb' },
+  { id: 'moletom', label: '🧥 Moletom Canguru', path: '/models/hoodie.glb' },
+  { id: 'jaqueta', label: '🧥 Jaqueta com Zíper', path: '/models/jaqueta.glb' },
+  { id: 'calca', label: '👖 Calça', path: '/models/calca.glb' },
+]
+
 const FABRIC_COLORS = [
   { label: 'Azul AAAMCTN', value: '#0c1b2e' },
   { label: 'Preto', value: '#111111' },
@@ -27,9 +34,7 @@ class EstudioErrorBoundary extends Component {
   static getDerivedStateFromError(error) {
     return { hasError: true, message: error?.message || 'Erro inesperado no Estúdio 3D.' }
   }
-  componentDidCatch(error) {
-    console.error('[Estudio3D]', error)
-  }
+  componentDidCatch(error) { console.error('[Estudio3D]', error) }
   render() {
     if (this.state.hasError) {
       return (
@@ -68,6 +73,7 @@ function Estudio3DInner() {
   const threeRef = useRef(null)
   const fileRef = useRef(null)
 
+  const [modelId, setModelId] = useState('camiseta')
   const [color, setColor] = useState('#0c1b2e')
   const [logoUrl, setLogoUrl] = useState('/brasao.jpg')
   const [uploadedName, setUploadedName] = useState('Brasão oficial')
@@ -92,7 +98,7 @@ function Estudio3DInner() {
     let renderer
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: false })
-    } catch (e) {
+    } catch {
       setRenderError('WebGL não disponível neste navegador/dispositivo.')
       setLoadingModel(false)
       return
@@ -142,10 +148,7 @@ function Estudio3DInner() {
     rim.position.set(-2, 2, -5)
     scene.add(rim)
 
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(12, 12),
-      new THREE.ShadowMaterial({ opacity: 0.16 })
-    )
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.16 }))
     floor.rotation.x = -Math.PI / 2
     floor.position.y = -1.3
     floor.receiveShadow = true
@@ -154,26 +157,16 @@ function Estudio3DInner() {
     const modelGroup = new THREE.Group()
     scene.add(modelGroup)
 
-    const fabricMat = new THREE.MeshStandardMaterial({
-      color: '#0c1b2e',
-      roughness: 0.6,
-      metalness: 0.02,
-    })
-
+    const fabricMat = new THREE.MeshStandardMaterial({ color: '#0c1b2e', roughness: 0.6, metalness: 0.02 })
     const decalMat = new THREE.MeshStandardMaterial({
-      transparent: true,
-      depthTest: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      roughness: 0.9,
-      metalness: 0,
-      opacity: 1,
+      transparent: true, depthTest: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.9, metalness: 0, opacity: 1,
     })
 
     let decalMesh = null
     let currentTexture = null
     let textureReqId = 0
+    let modelReqId = 0
     let decalTarget = null
     let modelBounds = { center: new THREE.Vector3(), size: new THREE.Vector3(1, 1, 1) }
 
@@ -185,10 +178,20 @@ function Estudio3DInner() {
       }
     }
 
+    const clearModel = () => {
+      removeDecal()
+      decalTarget = null
+      const toRemove = [...modelGroup.children]
+      for (const obj of toRemove) {
+        modelGroup.remove(obj)
+        obj.traverse((n) => { if (n.geometry) n.geometry.dispose() })
+      }
+    }
+
     const getDecalDepth = () => Math.max(modelBounds.size.z * 0.6, 0.15)
 
     const applyDecal = (url, params) => {
-      if (!decalTarget) return
+      if (!decalTarget || !url) return
       const reqId = ++textureReqId
       const loader = new THREE.TextureLoader()
       loader.load(
@@ -202,113 +205,96 @@ function Estudio3DInner() {
           tex.needsUpdate = true
           decalMat.map = tex
           decalMat.needsUpdate = true
-
           removeDecal()
           try {
             const isBack = params.side === 'back'
             const zFace = modelBounds.center.z + (isBack ? -1 : 1) * (modelBounds.size.z / 2 + 0.01)
-            const pos = new THREE.Vector3(
-              modelBounds.center.x + params.x,
-              modelBounds.center.y + params.y,
-              zFace
-            )
+            const pos = new THREE.Vector3(modelBounds.center.x + params.x, modelBounds.center.y + params.y, zFace)
             const euler = new THREE.Euler(0, isBack ? Math.PI : 0, (params.rot * Math.PI) / 180)
             const s = params.scale
-            const size = new THREE.Vector3(s, s, getDecalDepth())
-            const geom = new DecalGeometry(decalTarget, pos, euler, size)
+            const geom = new DecalGeometry(decalTarget, pos, euler, new THREE.Vector3(s, s, getDecalDepth()))
             decalMesh = new THREE.Mesh(geom, decalMat)
             decalMesh.renderOrder = 10
             modelGroup.add(decalMesh)
           } catch (err) {
-            console.warn('[Estudio3D] Decal falhou, mantendo camiseta sem estampa.', err)
+            console.warn('[Estudio3D] Decal falhou, mantendo peça sem estampa.', err)
             removeDecal()
           }
         },
         undefined,
+        () => { if (!disposed && reqId === textureReqId) removeDecal() }
+      )
+    }
+
+    const frameModel = () => {
+      const c = modelBounds.center
+      const camDist = Math.max(modelBounds.size.y, modelBounds.size.x) * 2.2 || 3.6
+      camera.position.set(c.x, c.y + modelBounds.size.y * 0.1, c.z + camDist)
+      controls.target.set(c.x, c.y, c.z)
+      controls.minDistance = camDist * 0.55
+      controls.maxDistance = camDist * 2.2
+      controls.update()
+    }
+
+    const gltfLoader = new GLTFLoader()
+    const loadModel = (path) => {
+      const reqId = ++modelReqId
+      setLoadingModel(true)
+      setRenderError('')
+      clearModel()
+      gltfLoader.load(
+        path,
+        (gltf) => {
+          if (disposed || reqId !== modelReqId) return
+          const root = gltf.scene || gltf.scenes?.[0]
+          if (!root) { setRenderError('Modelo 3D inválido.'); setLoadingModel(false); return }
+
+          const box = new THREE.Box3().setFromObject(root)
+          const size = box.getSize(new THREE.Vector3())
+          const center = box.getCenter(new THREE.Vector3())
+          const maxDim = Math.max(size.x, size.y, size.z) || 1
+          const scaleFactor = 2.4 / maxDim
+          root.scale.setScalar(scaleFactor)
+          root.position.sub(center.multiplyScalar(scaleFactor))
+          const box2 = new THREE.Box3().setFromObject(root)
+          const center2 = box2.getCenter(new THREE.Vector3())
+          root.position.y -= center2.y - 0.1
+
+          let bestMesh = null
+          let bestScore = -1
+          root.traverse((obj) => {
+            if (!obj.isMesh) return
+            obj.castShadow = true
+            obj.receiveShadow = true
+            obj.material = fabricMat
+            const b = new THREE.Box3().setFromObject(obj)
+            const sz = b.getSize(new THREE.Vector3())
+            const score = sz.x * sz.y * sz.z
+            if (score > bestScore) { bestScore = score; bestMesh = obj }
+          })
+
+          modelGroup.add(root)
+          const finalBox = new THREE.Box3().setFromObject(root)
+          modelBounds = { center: finalBox.getCenter(new THREE.Vector3()), size: finalBox.getSize(new THREE.Vector3()) }
+          decalTarget = bestMesh
+          floor.position.y = finalBox.min.y - 0.02
+          frameModel()
+          setLoadingModel(false)
+          applyDecal(decalParams.current.logoUrl, decalParams.current)
+        },
+        undefined,
         (err) => {
-          if (disposed || reqId !== textureReqId) return
-          console.warn('[Estudio3D] Falha ao carregar textura.', err)
-          removeDecal()
+          if (disposed || reqId !== modelReqId) return
+          console.error('[Estudio3D] Falha ao carregar modelo', path, err)
+          setRenderError(`Não foi possível carregar o modelo 3D (${path}).`)
+          setLoadingModel(false)
         }
       )
     }
 
-    const gltfLoader = new GLTFLoader()
-    gltfLoader.load(
-      '/shirt_baked.glb',
-      (gltf) => {
-        if (disposed) return
-        const root = gltf.scene || gltf.scenes?.[0]
-        if (!root) {
-          setRenderError('Modelo 3D inválido.')
-          setLoadingModel(false)
-          return
-        }
-
-        // Normalize model size and center
-        const box = new THREE.Box3().setFromObject(root)
-        const size = box.getSize(new THREE.Vector3())
-        const center = box.getCenter(new THREE.Vector3())
-        const maxDim = Math.max(size.x, size.y, size.z) || 1
-        const targetSize = 2.4
-        const s = targetSize / maxDim
-        root.scale.setScalar(s)
-        root.position.sub(center.multiplyScalar(s))
-        // center vertically a bit
-        const box2 = new THREE.Box3().setFromObject(root)
-        const center2 = box2.getCenter(new THREE.Vector3())
-        root.position.y -= center2.y - 0.1
-
-        // Apply fabric material and find decal target
-        let bestMesh = null
-        let bestScore = -1
-        root.traverse((obj) => {
-          if (!obj.isMesh) return
-          obj.castShadow = true
-          obj.receiveShadow = true
-          obj.material = fabricMat
-          // pick largest mesh by bounding box volume
-          const b = new THREE.Box3().setFromObject(obj)
-          const sz = b.getSize(new THREE.Vector3())
-          const score = sz.x * sz.y * sz.z
-          if (score > bestScore) { bestScore = score; bestMesh = obj }
-        })
-
-        modelGroup.add(root)
-
-        // compute bounds after transform
-        const finalBox = new THREE.Box3().setFromObject(root)
-        modelBounds = {
-          center: finalBox.getCenter(new THREE.Vector3()),
-          size: finalBox.getSize(new THREE.Vector3()),
-        }
-        decalTarget = bestMesh
-
-        // Adjust camera target/floor to model
-        controls.target.set(modelBounds.center.x, modelBounds.center.y, modelBounds.center.z)
-        const camDist = Math.max(modelBounds.size.y, modelBounds.size.x) * 2.2
-        camera.position.set(modelBounds.center.x, modelBounds.center.y + modelBounds.size.y * 0.1, modelBounds.center.z + camDist)
-        controls.minDistance = camDist * 0.55
-        controls.maxDistance = camDist * 2.2
-        controls.update()
-        floor.position.y = finalBox.min.y - 0.02
-
-        setLoadingModel(false)
-        applyDecal(decalParams.current.logoUrl, decalParams.current)
-      },
-      undefined,
-      (err) => {
-        if (disposed) return
-        console.error('[Estudio3D] Falha ao carregar shirt_baked.glb', err)
-        setRenderError('Não foi possível carregar o modelo 3D (/shirt_baked.glb). Verifique se o arquivo existe em public/.')
-        setLoadingModel(false)
-      }
-    )
-
     const onResize = () => {
       if (!wrap || disposed) return
-      const w = wrap.clientWidth
-      const h = wrap.clientHeight
+      const w = wrap.clientWidth; const h = wrap.clientHeight
       if (w <= 0 || h <= 0) return
       camera.aspect = w / h
       camera.updateProjectionMatrix()
@@ -327,21 +313,15 @@ function Estudio3DInner() {
     animate()
 
     threeRef.current = {
-      renderer, scene, camera, controls, fabricMat, modelGroup, applyDecal, removeDecal,
+      renderer, scene, camera, controls, fabricMat, loadModel, applyDecal, removeDecal,
       getCanvas: () => canvas,
-      resetCamera: () => {
-        const c = modelBounds.center
-        const camDist = Math.max(modelBounds.size.y, modelBounds.size.x) * 2.2 || 3.6
-        camera.position.set(c.x, c.y + modelBounds.size.y * 0.1, c.z + camDist)
-        controls.target.set(c.x, c.y, c.z)
-        controls.update()
-      },
+      resetCamera: frameModel,
       dispose: () => {
         disposed = true
         cancelAnimationFrame(raf)
         ro.disconnect()
         window.removeEventListener('resize', onResize)
-        removeDecal()
+        clearModel()
         if (currentTexture) currentTexture.dispose()
         decalMat.dispose()
         fabricMat.dispose()
@@ -358,11 +338,10 @@ function Estudio3DInner() {
     }
 
     onResize()
+    loadModel(MODELS.find((m) => m.id === modelId)?.path || '/shirt_baked.glb')
 
-    return () => {
-      threeRef.current?.dispose()
-      threeRef.current = null
-    }
+    return () => { threeRef.current?.dispose(); threeRef.current = null }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -371,6 +350,13 @@ function Estudio3DInner() {
     t.fabricMat.color.set(color)
     t.fabricMat.needsUpdate = true
   }, [color])
+
+  useEffect(() => {
+    const t = threeRef.current
+    if (!t?.loadModel) return
+    const path = MODELS.find((m) => m.id === modelId)?.path
+    if (path) t.loadModel(path)
+  }, [modelId])
 
   useEffect(() => {
     const t = threeRef.current
@@ -383,11 +369,7 @@ function Estudio3DInner() {
   const aplicarPreset = (key) => {
     const p = QUICK_POS[key]
     if (!p) return
-    setPreset(key)
-    setX(p.x)
-    setY(p.y)
-    setScale(p.scale)
-    setRot(p.rot)
+    setPreset(key); setX(p.x); setY(p.y); setScale(p.scale); setRot(p.rot)
   }
 
   const onUpload = (file) => {
@@ -406,9 +388,7 @@ function Estudio3DInner() {
       link.download = `mockup-aaamctn-${Date.now()}.png`
       link.href = canvas.toDataURL('image/png')
       link.click()
-    } catch (err) {
-      console.error('[Estudio3D] Falha ao exportar PNG', err)
-    }
+    } catch (err) { console.error('[Estudio3D] Falha ao exportar PNG', err) }
   }
 
   return (
@@ -422,7 +402,7 @@ function Estudio3DInner() {
           <h1 className="mt-1 flex items-center gap-2 text-[28px] font-extrabold uppercase leading-none tracking-tight [font-stretch:108%] sm:text-[34px]">
             <Shirt size={26} className="text-brand" /> Estúdio 3D de Mockups
           </h1>
-          <p className="mt-1.5 text-[12px] text-muted">Visualize estampas em tempo real no modelo oficial 3D.</p>
+          <p className="mt-1.5 text-[12px] text-muted">Visualize estampas em tempo real nos modelos oficiais 3D da Atlética.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => threeRef.current?.resetCamera?.()} className="press border border-line px-3 py-2 text-[12px] text-muted hover:text-bone inline-flex items-center gap-2"><RotateCcw size={14} /> Resetar Câmera</button>
@@ -430,28 +410,33 @@ function Estudio3DInner() {
         </div>
       </header>
 
-      {renderError && (
-        <div className="border border-danger/35 bg-danger/10 px-3 py-2.5 text-[12px] text-danger">{renderError}</div>
-      )}
+      {renderError && <div className="border border-danger/35 bg-danger/10 px-3 py-2.5 text-[12px] text-danger">{renderError}</div>}
 
       <div className="grid gap-5 xl:grid-cols-12">
         <section className="xl:col-span-7 panel p-3 sm:p-4">
           <div ref={wrapRef} className="h-[420px] sm:h-[560px] w-full bg-[#060d17] border border-line/60 relative overflow-hidden">
             <canvas ref={canvasRef} className="block w-full h-full" />
             {loadingModel && !renderError && (
-              <div className="absolute inset-0 grid place-items-center text-[12px] text-muted bg-[#060d17]/70">
-                Carregando modelo 3D...
-              </div>
+              <div className="absolute inset-0 grid place-items-center text-[12px] text-muted bg-[#060d17]/70">Carregando modelo 3D...</div>
             )}
-            <div className="absolute bottom-3 left-3 text-[10px] text-muted bg-ink/70 border border-line/50 px-2 py-1 pointer-events-none">
-              Arraste para girar 360° · Scroll para zoom
-            </div>
+            <div className="absolute bottom-3 left-3 text-[10px] text-muted bg-ink/70 border border-line/50 px-2 py-1 pointer-events-none">Arraste para girar 360° · Scroll para zoom</div>
           </div>
         </section>
 
         <aside className="xl:col-span-5 space-y-4">
           <section className="panel p-4 sm:p-5 space-y-4">
             <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand mb-2">Peça</p>
+              <div className="grid grid-cols-2 gap-2">
+                {MODELS.map((m) => (
+                  <button key={m.id} type="button" onClick={() => setModelId(m.id)} className={`press border px-3 py-2 text-[11px] font-semibold text-left ${modelId === m.id ? 'border-brand text-brand bg-brand/10' : 'border-line text-muted hover:text-bone'}`}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-t border-line/60 pt-4">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand mb-2">Cor do Tecido</p>
               <div className="flex flex-wrap gap-2">
                 {FABRIC_COLORS.map((c) => (
