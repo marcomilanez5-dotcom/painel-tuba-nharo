@@ -46,3 +46,8 @@ export function podeAcessarSecretaria(role) {
   const r = normalizarRole(role)
   return r === 'presidencia' || r === 'secretaria'
 }
+
+export function podeAcessarMarketing(role) {
+  const r = normalizarRole(role)
+  return r === 'presidencia' || r === 'marketing'
+}

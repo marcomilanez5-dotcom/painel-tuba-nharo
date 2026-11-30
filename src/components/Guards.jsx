@@ -232,6 +232,24 @@ export function SoPresidenciaOuSecretaria() {
   return <Outlet />
 }
 
+export function SoPresidenciaOuMarketing() {
+  const { profile, role, loading } = useAuth()
+  if (loading) return <Boot />
+  if (!profile) return <Navigate to="/login" replace />
+  const r = normalizarRole(role || profile?.role)
+  if (r !== 'presidencia' && r !== 'marketing') {
+    return (
+      <AcessoNegado
+        titulo="Área restrita"
+        detalhe="Seu perfil não tem permissão para acessar a diretoria de Marketing."
+        destino={destinoPorPerfil(profile)}
+        rotuloDestino="Ir para minha área"
+      />
+    )
+  }
+  return <Outlet />
+}
+
 export function Destino() {
   const { profile, loading } = useAuth()
   if (loading) return <Boot />
