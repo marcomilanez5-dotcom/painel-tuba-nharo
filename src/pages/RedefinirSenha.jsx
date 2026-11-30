@@ -165,7 +165,7 @@ export default function RedefinirSenha() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full mt-2 bg-[#38b6ff] hover:bg-[#63d2ff] text-black font-bold py-3 rounded-xl transition shadow-[0_0_20px_rgba(56,182,255,0.3)] disabled:opacity-50 text-sm"
+                className="w-full mt-2 bg-[#38b6ff] hover:bg-[#63d2ff] text-black font-bold py-3 rounded-xl transition disabled:opacity-50 text-sm"
               >
                 {loading ? 'Salvando...' : 'Redefinir senha'}
               </button>

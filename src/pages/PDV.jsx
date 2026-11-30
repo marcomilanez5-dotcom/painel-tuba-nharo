@@ -704,7 +704,7 @@ export default function PDV() {
                 <Copy size={16} /> Copiar Código Pix (Copia e Cola)
               </button>
               <button type="button" onClick={confirmarPagamentoPix} disabled={enviando} className="press w-full border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-[13px] font-bold text-emerald-400 hover:bg-emerald-500/25 disabled:opacity-50 inline-flex items-center justify-center gap-2">
-                <CheckCircle2 size={16} /> {enviando ? 'Registrando venda...' : '✅ Pagamento Confirmado'}
+                <CheckCircle2 size={16} /> {enviando ? 'Registrando venda...' : 'Pagamento Confirmado'}
               </button>
               <button type="button" onClick={fecharPixModal} disabled={enviando} className="press w-full border border-line px-4 py-2.5 text-[12px] font-semibold text-muted hover:text-bone disabled:opacity-50">
                 Cancelar / Voltar

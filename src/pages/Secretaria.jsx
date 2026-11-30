@@ -222,7 +222,7 @@ export default function Secretaria() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={carregar} className="press border border-line px-3 py-2 text-[12px] text-muted hover:text-bone inline-flex items-center gap-2"><RefreshCw size={14} /> Atualizar</button>
-          <button type="button" onClick={abrirFinanceiro} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Landmark size={14} /> 💸 Lançar no Financeiro</button>
+          <button type="button" onClick={abrirFinanceiro} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Landmark size={14} /> Lançar no Financeiro</button>
         </div>
       </header>
 
@@ -243,7 +243,7 @@ export default function Secretaria() {
         <div onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop} className={`mt-3 border border-dashed px-4 py-6 text-center transition-colors ${dragOver ? 'border-brand bg-brand/10' : 'border-line/80 bg-ink/20'}`}>
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => importarCsv(e.target.files?.[0])} />
           <Upload size={22} className="mx-auto text-brand/80" />
-          <p className="mt-2 text-[13px] font-semibold text-bone">📥 Importar CSV de Membros (Nittio)</p>
+          <p className="mt-2 text-[13px] font-semibold text-bone">Importar CSV de Membros (Nittio)</p>
           <p className="mt-1 text-[11px] text-muted">Nome, E-mail, Telefone, CPF, Fase, Valor, Tipo (Associação/Reassociação)</p>
           <button type="button" disabled={importing} onClick={() => fileRef.current?.click()} className="press mt-3 border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 disabled:opacity-50">{importing ? 'Importando...' : 'Selecionar CSV'}</button>
         </div>

@@ -50,7 +50,7 @@ export default function ModalPrimeiroAcesso() {
     >
       <div className="panel w-full max-w-lg border-brand/25 bg-[#0c1b2e]/95 p-5 shadow-2xl sm:p-6">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 grid place-items-center rounded-full border border-brand/35 bg-brand/10 p-2 shadow-[0_0_30px_rgba(56,182,255,0.18)]">
+          <div className="mb-3 grid place-items-center rounded-full border border-brand/35 bg-brand/10 p-2">
             <Brasao size={72} className="rounded-full" />
           </div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-brand">Primeiro acesso</p>

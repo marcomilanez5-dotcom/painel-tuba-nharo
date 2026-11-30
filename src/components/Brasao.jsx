@@ -2,7 +2,7 @@ export default function Brasao({ size = 44, className = '', brilho = true, fluid
   return (
     <span
       className={`relative inline-grid shrink-0 place-items-center rounded-full ${
-        brilho ? 'shadow-[0_0_0_1px_rgba(56,182,255,.28),0_10px_28px_-10px_rgba(56,182,255,.45)]' : ''
+        brilho ? 'ring-1 ring-brand/30' : ''
       } ${fluido ? 'size-full' : ''} ${className}`}
       style={fluido ? undefined : { width: size, height: size }}
     >

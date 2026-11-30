@@ -446,7 +446,7 @@ export default function Esportes() {
                         className="press w-full inline-flex items-center justify-center gap-2 border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed"
                         title={String(m.coach_cost_type) === 'VOLUNTARIO' || Number(m.coach_cost_amount || 0) <= 0 ? 'Indisponível para voluntário ou valor zerado' : 'Lançar pagamento no Financeiro'}
                       >
-                        <Banknote size={14} /> 💸 Lançar Pagamento
+                        <Banknote size={14} /> Lançar Pagamento
                       </button>
                     </div>
                   </div>

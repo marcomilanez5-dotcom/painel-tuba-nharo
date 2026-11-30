@@ -408,7 +408,7 @@ export default function Eventos() {
           </div>
           <div className="flex flex-wrap gap-2 self-start">
             <button type="button" onClick={() => navigate('/admin/d/eventos/simulador')} className="press border border-brand/35 bg-brand/5 px-4 py-2.5 text-[12px] font-bold text-brand hover:bg-brand/10 inline-flex items-center gap-2">
-              <Calculator size={14} /> 🧮 Simulador de Break-even
+              <Calculator size={14} /> Simulador de Break-even
             </button>
             <button type="button" onClick={abrirNovoEvento} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2">
               <Plus size={14} /> Criar
@@ -507,7 +507,7 @@ export default function Eventos() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => carregarDetalhes(eventoAbertoId)} className="press border border-line px-3 py-2 text-[12px] text-muted hover:text-bone inline-flex items-center gap-2"><RefreshCw size={14} /> Atualizar</button>
-          {eventoAtual && <button type="button" onClick={() => setEditExpense(emptyExpense(eventoAtual.id))} className="press cut bg-brand px-3 py-2 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Banknote size={14} /> 💸 Lançar Despesa</button>}
+          {eventoAtual && <button type="button" onClick={() => setEditExpense(emptyExpense(eventoAtual.id))} className="press cut bg-brand px-3 py-2 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Banknote size={14} /> Lançar Despesa</button>}
           {eventoAtual && <button type="button" onClick={() => setEditEvento({ ...eventoAtual })} className="press border border-line px-3 py-2 text-[12px] text-muted hover:text-bone inline-flex items-center gap-2"><Edit2 size={14} /> Editar evento</button>}
         </div>
       </header>
@@ -533,7 +533,7 @@ export default function Eventos() {
             <div onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDropCsv} className={`mt-3 border border-dashed px-4 py-6 text-center transition-colors ${dragOver ? 'border-brand bg-brand/10' : 'border-line/80 bg-ink/20'}`}>
               <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => importarNittio(e.target.files?.[0])} />
               <Upload size={22} className="mx-auto text-brand/80" />
-              <p className="mt-2 text-[13px] font-semibold text-bone">📥 Importar Relatório da Nittio (CSV)</p>
+              <p className="mt-2 text-[13px] font-semibold text-bone">Importar Relatório da Nittio (CSV)</p>
               <p className="mt-1 text-[11px] text-muted">Arraste e solte o arquivo .csv aqui, ou clique para selecionar.</p>
               <button type="button" disabled={importing} onClick={() => fileRef.current?.click()} className="press mt-3 border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 disabled:opacity-50">{importing ? 'Importando...' : 'Selecionar CSV'}</button>
             </div>
@@ -650,7 +650,7 @@ export default function Eventos() {
       )}
 
       {editExpense && (
-        <Modal title={editExpense.id ? 'Editar despesa' : '💸 Lançar Despesa'} subtitle="Eventos" onClose={() => !salvando && setEditExpense(null)}>
+        <Modal title={editExpense.id ? 'Editar despesa' : 'Lançar Despesa'} subtitle="Eventos" onClose={() => !salvando && setEditExpense(null)}>
           <form onSubmit={salvarExpense} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo label="Categoria"><select value={editExpense.category} onChange={(e) => setD('category', e.target.value)} className={inputCls}>{CATEGORIAS_DESPESA.map((c) => <option key={c} value={c}>{c}</option>)}</select></Campo>

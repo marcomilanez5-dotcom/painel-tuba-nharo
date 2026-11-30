@@ -267,7 +267,7 @@ export default function Patrocinios() {
                       <td className="py-3 pr-3"><StatusBadge status={p.status} />{p.finance_entry_id && <p className="text-[10px] text-emerald-400 mt-1 flex items-center gap-1"><CheckCircle2 size={10} /> Lançado</p>}</td>
                       <td className="py-3">
                         <div className="flex justify-end gap-1.5 flex-wrap">
-                          {canFinance && <button type="button" onClick={() => abrirLancamentoFinanceiro(p)} className="press border border-brand/35 bg-brand/5 px-2 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-1"><Landmark size={12} /> 💸 Lançar</button>}
+                          {canFinance && <button type="button" onClick={() => abrirLancamentoFinanceiro(p)} className="press border border-brand/35 bg-brand/5 px-2 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-1"><Landmark size={12} /> Lançar</button>}
                           <button type="button" onClick={() => abrirEditar(p)} className="press border border-line px-2 py-1.5 text-muted hover:text-bone" aria-label="Editar"><Edit2 size={13} /></button>
                           <button type="button" onClick={() => remover(p)} className="press border border-danger/30 px-2 py-1.5 text-danger hover:bg-danger/10" aria-label="Excluir"><Trash2 size={13} /></button>
                         </div>

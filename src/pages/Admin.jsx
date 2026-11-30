@@ -75,7 +75,7 @@ function GraficoSemana({ serie }) {
                 <div
                   className={`anim-bar w-full max-w-[34px] ${
                     hoje
-                      ? 'bg-brand shadow-[0_0_18px_-6px_rgba(56,182,255,.8)]'
+                      ? 'bg-brand'
                       : ponto.total > 0
                         ? 'bg-brand/35'
                         : 'bg-line/50'
