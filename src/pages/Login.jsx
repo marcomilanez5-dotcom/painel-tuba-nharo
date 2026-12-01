@@ -88,10 +88,8 @@ export default function Login() {
       <div className="relative z-10 w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
         {/* Lado Esquerdo: Identidade da Atlética */}
         <div className="flex flex-col items-center md:items-start text-center md:text-left space-y-4">
-          <div className="relative">
-            <div className="w-36 h-36 md:w-48 md:h-48 rounded-full border border-[#38b6ff]/35 p-2 flex items-center justify-center bg-[#0c1b2e]">
-              <img src="/brasao.jpg" alt="Cacique Tubá-Nharô" className="w-full h-full object-contain rounded-full" />
-            </div>
+          <div className="w-36 h-36 md:w-48 md:h-48 flex items-center justify-center">
+            <img src="/brasao-login.png" alt="Brasão AAAMCTN" className="w-full h-full object-contain" />
           </div>
           <div>
             <h1 className="text-4xl md:text-5xl font-black tracking-widest text-white mt-1">AAAMCTN</h1>
