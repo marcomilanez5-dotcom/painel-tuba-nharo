@@ -93,8 +93,8 @@ export default function Login() {
           </div>
           <div>
             <h1 className="text-4xl md:text-5xl font-black tracking-widest text-white mt-1">AAAMCTN</h1>
-            <p className="text-sm text-gray-300 mt-3 max-w-sm">
-              Gestão integrada, vendas em tempo real e controle total da atlética.
+            <p className="mt-4 max-w-[22rem] text-[14px] leading-[1.75] tracking-[0.015em] text-slate-100/85 sm:text-[17px] sm:leading-[1.7]">
+              Onde a medicina vira paixão, amizade e competição.
             </p>
           </div>
         </div>
