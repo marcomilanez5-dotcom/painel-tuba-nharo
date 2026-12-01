@@ -152,7 +152,7 @@ function normalizarAta(row) {
         meeting_id: a.meeting_id,
         participant_name: participantName || participantRole,
         participant_role: participantRole || 'Membro',
-        status: ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.status || '').toUpperCase()) ? String(a.status).toUpperCase() : 'PRESENTE',
+        status: ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.attendance_status || a.status || '').toUpperCase()) ? String(a.attendance_status || a.status).toUpperCase() : 'PRESENTE',
         justification: clean(a.justification || a.justificativa),
       }
     }),
@@ -196,12 +196,15 @@ export async function salvarAta(payload) {
 
   const attendanceRows = (payload.attendance || []).map((a) => {
     const participantName = clean(a.participant_name || a.director_name || a.name)
-    const participantRole = clean(a.participant_role || a.role || 'Membro')
+    const participantRole = clean(a.participant_role || a.director_role || a.role || 'Membro')
+    const attendanceStatus = ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.attendance_status || a.status || '').toUpperCase())
+      ? String(a.attendance_status || a.status).toUpperCase()
+      : 'PRESENTE'
     return {
       meeting_id: data.id,
       participant_name: participantName || participantRole,
       participant_role: participantRole,
-      status: ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.status || '').toUpperCase()) ? String(a.status).toUpperCase() : 'PRESENTE',
+      attendance_status: attendanceStatus,
       justification: clean(a.justification) || null,
     }
   }).filter((a) => a.participant_name)
