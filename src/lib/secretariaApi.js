@@ -132,8 +132,9 @@ function normalizarAta(row) {
     meeting_time: row.meeting_time || '',
     location: clean(row.location),
     google_drive_url: clean(row.google_drive_url || row.drive_url),
-    agenda: clean(row.agenda || row.pautas),
+    topics: clean(row.topics || row.agenda || row.pautas),
     decisions: clean(row.decisions || row.deliberacoes),
+    status: clean(row.status) || 'OFICIAL',
     created_at: row.created_at || null,
     attendance: attendance.map((a) => {
       const participantName = clean(a.participant_name || a.director_name || a.name || a.nome)
@@ -172,8 +173,9 @@ export async function salvarAta(payload) {
     meeting_time: payload.meeting_time || null,
     location: clean(payload.location) || null,
     google_drive_url: clean(payload.google_drive_url) || null,
-    agenda: clean(payload.agenda) || null,
+    topics: clean(payload.topics ?? payload.agenda) || null,
     decisions: clean(payload.decisions) || null,
+    status: clean(payload.status) || 'OFICIAL',
   }
   if (!body.title) throw new Error('Título da reunião é obrigatório.')
   if (!body.meeting_date) throw new Error('Data da reunião é obrigatória.')

@@ -22,6 +22,7 @@ import Eventos from './pages/Eventos'
 import SimuladorBreakEven from './pages/SimuladorBreakEven'
 import Patrocinios from './pages/Patrocinios'
 import Secretaria from './pages/Secretaria'
+import NovaAta from './pages/NovaAta'
 import Marketing from './pages/Marketing'
 
 function Dados({ children }) {
@@ -85,6 +86,7 @@ export default function App() {
 
                 <Route element={<SoPresidenciaOuSecretaria />}>
                   <Route path="/admin/d/secretaria" element={<Secretaria />} />
+                  <Route path="/admin/d/secretaria/atas/nova" element={<NovaAta />} />
                 </Route>
 
                 <Route element={<SoPresidenciaOuMarketing />}>
