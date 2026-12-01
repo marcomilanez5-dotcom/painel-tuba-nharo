@@ -263,6 +263,14 @@ export default function Eventos() {
 
   useEffect(() => { carregarEventos() }, [carregarEventos])
   useEffect(() => { carregarDetalhes(eventoAbertoId) }, [eventoAbertoId, carregarDetalhes])
+  useEffect(() => {
+    if (!editExpense) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e) => { if (e.key === 'Escape' && !salvando) setEditExpense(null) }
+    window.addEventListener('keydown', onKey)
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey) }
+  }, [editExpense, salvando])
 
   const eventosFiltrados = useMemo(() => {
     const q = busca.trim().toLowerCase()
@@ -650,20 +658,29 @@ export default function Eventos() {
       )}
 
       {editExpense && (
-        <Modal title={editExpense.id ? 'Editar despesa' : 'Lançar Despesa'} subtitle="Eventos" onClose={() => !salvando && setEditExpense(null)}>
-          <form onSubmit={salvarExpense} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Campo label="Categoria"><select value={editExpense.category} onChange={(e) => setD('category', e.target.value)} className={inputCls}>{CATEGORIAS_DESPESA.map((c) => <option key={c} value={c}>{c}</option>)}</select></Campo>
-              <Campo label="Valor (R$)" required><input type="number" min="0.01" step="0.01" value={editExpense.amount ?? 0} onChange={(e) => setD('amount', e.target.value)} className={inputCls} required /></Campo>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget && !salvando) setEditExpense(null) }}>
+          <div className="w-full max-w-lg bg-[#0c1b2e] border border-white/10 rounded-2xl p-6 relative shadow-2xl my-auto">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand">Eventos</p>
+                <h2 className="text-[18px] font-bold">{editExpense.id ? 'Editar despesa' : 'Lançar Despesa'}</h2>
+              </div>
+              <button type="button" onClick={() => !salvando && setEditExpense(null)} className="press -mr-1 grid size-8 place-items-center text-muted hover:text-bone" aria-label="Fechar"><X size={18} /></button>
             </div>
-            <Campo label="Descrição" required><input value={editExpense.description} onChange={(e) => setD('description', e.target.value)} className={inputCls} required /></Campo>
-            <label className="flex items-center gap-2 text-[12px] text-bone"><input type="checkbox" checked={!!editExpense.paid} onChange={(e) => setD('paid', e.target.checked)} /> Pago</label>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button type="button" onClick={() => setEditExpense(null)} disabled={salvando} className="press border border-line px-4 py-2.5 text-[12px] font-semibold text-muted hover:text-bone disabled:opacity-50">Cancelar</button>
-              <button type="submit" disabled={salvando} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] disabled:opacity-60 inline-flex items-center gap-2"><Save size={14} /> {salvando ? 'Salvando...' : 'Salvar despesa'}</button>
-            </div>
-          </form>
-        </Modal>
+            <form onSubmit={salvarExpense} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Campo label="Categoria"><select value={editExpense.category} onChange={(e) => setD('category', e.target.value)} className={inputCls}>{CATEGORIAS_DESPESA.map((c) => <option key={c} value={c}>{c}</option>)}</select></Campo>
+                <Campo label="Valor (R$)" required><input type="number" min="0.01" step="0.01" value={editExpense.amount ?? 0} onChange={(e) => setD('amount', e.target.value)} className={inputCls} required /></Campo>
+              </div>
+              <Campo label="Descrição" required><input value={editExpense.description} onChange={(e) => setD('description', e.target.value)} className={inputCls} required /></Campo>
+              <label className="flex items-center gap-2 text-[12px] text-bone"><input type="checkbox" checked={!!editExpense.paid} onChange={(e) => setD('paid', e.target.checked)} /> Pago</label>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setEditExpense(null)} disabled={salvando} className="press border border-line px-4 py-2.5 text-[12px] font-semibold text-muted hover:text-bone disabled:opacity-50">Cancelar</button>
+                <button type="submit" disabled={salvando} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] disabled:opacity-60 inline-flex items-center gap-2"><Save size={14} /> {salvando ? 'Salvando...' : 'Salvar despesa'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {showNittio && (
