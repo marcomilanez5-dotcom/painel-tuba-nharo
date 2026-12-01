@@ -96,7 +96,7 @@ export async function listarAtletas() {
   return (data ?? []).map((a) => ({
     ...a,
     discount_value: num(a.discount_value, 0),
-    active: a.active !== false,
+    status: String(a.status ?? 'ATIVO').toUpperCase(),
     modalities: (a.sports_athlete_modalities ?? []).map((m) => ({
       id: m.id,
       modality_id: m.modality_id,
@@ -108,14 +108,16 @@ export async function listarAtletas() {
 
 export async function salvarAtleta(payload) {
   garantir()
+  const status = String(payload.status ?? 'ATIVO').toUpperCase()
   const body = {
     name: String(payload.name ?? '').trim(),
     phase: String(payload.phase ?? '').trim() || null,
-    whatsapp: String(payload.whatsapp ?? '').trim() || null,
+    phone: String(payload.phone ?? '').trim() || null,
+    status: ['ATIVO', 'LESIONADO', 'AFASTADO'].includes(status) ? status : 'ATIVO',
     discount_type: String(payload.discount_type ?? 'NENHUM').toUpperCase(),
     discount_value: Math.max(0, num(payload.discount_value, 0)),
     discount_reason: String(payload.discount_reason ?? '').trim() || null,
-    active: payload.active !== false,
+    notes: String(payload.notes ?? '').trim() || null,
   }
   if (!body.name) throw new Error('Nome do atleta é obrigatório.')
   const q = payload.id

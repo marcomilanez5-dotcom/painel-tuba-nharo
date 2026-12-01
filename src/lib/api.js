@@ -222,39 +222,58 @@ export async function registrarVenda({ itens, formaPagamento, sellerName = null,
   }
 
   const paymentMethod = normalizarFormaPagamento(formaPagamento)
-  const cardTypeNorm = String(cardType ?? '').trim().toLowerCase()
-  const cardLabel =
-    paymentMethod === 'CARTAO'
-      ? cardTypeNorm === 'credito' || cardTypeNorm === 'crédito'
-        ? 'Cartão de Crédito'
-        : cardTypeNorm === 'debito' || cardTypeNorm === 'débito'
-          ? 'Cartão de Débito'
-          : ''
-      : ''
-  const customer = String(customerName ?? '').trim()
-  const detalhePagamento = cardLabel || customer || null
+  if (!['PIX', 'DINHEIRO', 'CARTAO'].includes(paymentMethod)) {
+    throw new Error('Forma de pagamento inválida. Use PIX, DINHEIRO ou CARTAO.')
+  }
 
-  const payload = {
-    p_seller_id: userId,
-    p_seller_name: resolvedName,
-    // Mantém assinatura RPC; usa customer_name para detalhar subtipo do cartão (visível em Vendas/Financeiro).
-    p_customer_name: detalhePagamento,
-    p_payment_method: paymentMethod,
-    p_items: itens.map((i) => ({
+  // cardType é apenas UI/metadado local; não enviar para RPC/schema atual.
+  void cardType
+
+  const pItems = (Array.isArray(itens) ? itens : []).map((i) => {
+    const quantity = Math.max(1, Math.floor(Number(i.quantidade ?? i.quantity ?? 0)))
+    const unitPrice = Number(i.preco ?? i.preco_unitario ?? i.unit_price ?? 0)
+    const subtotal = Number((quantity * unitPrice).toFixed(2))
+    return {
       product_id: i.productId ?? i.product_id ?? null,
       variant_id: i.variantId ?? i.variant_id,
       product_name: i.nome ?? i.product_name ?? null,
       size: i.tamanho ?? i.size ?? null,
-      quantity: Number(i.quantidade ?? i.quantity ?? 0),
-      unit_price: Number(i.preco ?? i.preco_unitario ?? i.unit_price ?? 0),
-      subtotal: Number(i.quantidade ?? i.quantity ?? 0) * Number(i.preco ?? i.preco_unitario ?? i.unit_price ?? 0),
-    })),
+      quantity,
+      unit_price: unitPrice,
+      subtotal,
+    }
+  })
+
+  const totalCalculado = Number(pItems.reduce((s, i) => s + (Number(i.subtotal) || 0), 0).toFixed(2))
+  if (pItems.length === 0) throw new Error('Nenhum item na venda.')
+  if (!Number.isFinite(totalCalculado) || totalCalculado <= 0) {
+    throw new Error('Total da venda inválido. Verifique os itens antes de registrar.')
   }
+
+  const payload = {
+    p_seller_id: userId,
+    p_seller_name: resolvedName,
+    p_customer_name: customerName ? String(customerName).trim() || null : null,
+    p_payment_method: paymentMethod,
+    p_items: pItems,
+  }
+
+  // Log temporário seguro (sem tokens/dados sensíveis)
+  console.info('[PDV registrar_venda]', {
+    payment_method: payload.p_payment_method,
+    itens: payload.p_items.length,
+    total_calculado: totalCalculado,
+  })
 
   const { data, error } = await supabase.rpc('registrar_venda', payload)
 
   if (error) {
-    console.error('Erro detalhado Supabase [registrar_venda]:', error)
+    console.error('Erro detalhado Supabase [registrar_venda]:', {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    })
     const mensagem = String(error.message || '')
     if (mensagem.toLowerCase().includes('estoque') || mensagem.toLowerCase().includes('stock')) {
       throw new Error('O estoque mudou enquanto você vendia. Atualize o catálogo e tente de novo.')

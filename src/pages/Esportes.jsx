@@ -57,7 +57,7 @@ function Modal({ title, subtitle, onClose, children, wide = false }) {
 }
 
 function emptyAthlete() {
-  return { id: null, name: '', phase: '', whatsapp: '', discount_type: 'NENHUM', discount_value: 0, discount_reason: '', active: true, modalities: [] }
+  return { id: null, name: '', phase: '', phone: '', status: 'ATIVO', discount_type: 'NENHUM', discount_value: 0, discount_reason: '', notes: '', modalities: [] }
 }
 function emptyModality() {
   return { id: null, name: '', coach_name: '', coach_phone: '', coach_cost_type: 'VOLUNTARIO', coach_cost_amount: 0, training_schedule: '', training_location: '', active: true }
@@ -370,8 +370,13 @@ export default function Esportes() {
                         return (
                           <tr key={a.id} className="border-b border-line/30 last:border-0">
                             <td className="py-2.5 pr-3">
-                              <p className="font-medium text-bone">{a.name}</p>
-                              {a.whatsapp && <p className="text-[11px] text-muted">{a.whatsapp}</p>}
+                              <div className="flex items-center gap-2">
+                                <p className="font-medium text-bone">{a.name}</p>
+                                {a.status && a.status !== 'ATIVO' && (
+                                  <span className={`border px-1.5 py-0.5 text-[10px] font-semibold ${a.status === 'LESIONADO' ? 'border-amber-400/35 text-amber-300' : 'border-rose-400/35 text-rose-300'}`}>{a.status}</span>
+                                )}
+                              </div>
+                              {a.phone && <p className="text-[11px] text-muted">{a.phone}</p>}
                             </td>
                             <td className="py-2.5 pr-3 text-muted">{a.phase || '—'}</td>
                             <td className="py-2.5 pr-3">
@@ -394,7 +399,7 @@ export default function Esportes() {
                             <td className="py-2.5 pr-3 tnum font-semibold text-gold">{brl(calc.final)}</td>
                             <td className="py-2.5">
                               <div className="flex justify-end gap-2">
-                                <button type="button" onClick={() => setEditAtleta({ ...emptyAthlete(), ...a, modalities: a.modalities || [] })} className="press border border-line px-2 py-1.5 text-muted hover:text-bone"><Pencil size={13} /></button>
+                                <button type="button" onClick={() => setEditAtleta({ ...emptyAthlete(), ...a, phone: a.phone ?? a.whatsapp ?? '', status: a.status ?? 'ATIVO', notes: a.notes ?? '', modalities: a.modalities || [] })} className="press border border-line px-2 py-1.5 text-muted hover:text-bone"><Pencil size={13} /></button>
                                 <button type="button" onClick={() => removerAtleta(a)} className="press border border-danger/30 px-2 py-1.5 text-danger hover:bg-danger/10"><Trash2 size={13} /></button>
                               </div>
                             </td>
@@ -531,7 +536,14 @@ export default function Esportes() {
                   {FASES.map((f) => <option key={f} value={f}>{f}</option>)}
                 </select>
               </Campo>
-              <Campo label="WhatsApp"><input value={editAtleta.whatsapp || ''} onChange={(e) => setA('whatsapp', e.target.value)} className={inputCls} placeholder="(00) 00000-0000" /></Campo>
+              <Campo label="Telefone"><input value={editAtleta.phone || ''} onChange={(e) => setA('phone', e.target.value)} className={inputCls} placeholder="(00) 00000-0000" /></Campo>
+              <Campo label="Status">
+                <select value={editAtleta.status || 'ATIVO'} onChange={(e) => setA('status', e.target.value)} className={inputCls}>
+                  <option value="ATIVO">ATIVO</option>
+                  <option value="LESIONADO">LESIONADO</option>
+                  <option value="AFASTADO">AFASTADO</option>
+                </select>
+              </Campo>
               <Campo label="Tipo de desconto Intermed">
                 <select value={editAtleta.discount_type || 'NENHUM'} onChange={(e) => setA('discount_type', e.target.value)} className={inputCls}>
                   {DISCOUNT_TYPES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
@@ -539,6 +551,7 @@ export default function Esportes() {
               </Campo>
               <Campo label="Valor do desconto / valor final"><input type="number" min="0" step="0.01" value={editAtleta.discount_value ?? 0} onChange={(e) => setA('discount_value', e.target.value)} className={inputCls} /></Campo>
               <Campo label="Motivo do desconto"><input value={editAtleta.discount_reason || ''} onChange={(e) => setA('discount_reason', e.target.value)} className={inputCls} /></Campo>
+              <Campo label="Observações"><input value={editAtleta.notes || ''} onChange={(e) => setA('notes', e.target.value)} className={inputCls} placeholder="Opcional" /></Campo>
             </div>
 
             <div>
