@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Save, Plus, FileText, Users } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
-import { salvarAta, CARGOS_DIRETORIA, TIPOS_REUNIAO } from '../lib/secretariaApi'
+import { salvarAta, listarPessoasDiretorio, TIPOS_REUNIAO } from '../lib/secretariaApi'
 
 const inputCls = 'field !pl-3 py-2.5 text-[13px]'
 
@@ -15,27 +15,83 @@ function Campo({ label, children, required, className = '' }) {
   )
 }
 
-function participanteDiretor(role) {
-  return { participant_name: role, participant_role: role, status: 'PRESENTE', justification: '' }
+function pessoaParaParticipante(p) {
+  const role = p.person_type === 'DIRETORIA' ? (p.position || 'Diretoria') : (p.position || 'Atleticano')
+  return {
+    person_id: p.id,
+    participant_name: p.full_name,
+    participant_role: role,
+    status: 'PRESENTE',
+    justification: '',
+    isGuest: false,
+  }
+}
+
+function participantesPorTipo(tipo, pessoas) {
+  const ativos = (pessoas || []).filter((p) => p.active)
+  const diretoria = ativos.filter((p) => p.person_type === 'DIRETORIA')
+  const atleticanos = ativos.filter((p) => p.person_type === 'ATLETICANO')
+  if (tipo === 'ASSEMBLEIA_GERAL') return [...diretoria, ...atleticanos].map(pessoaParaParticipante)
+  if (tipo === 'EXTRAORDINARIA') return []
+  return diretoria.map(pessoaParaParticipante)
+}
+
+function dedupeAttendance(list) {
+  const seen = new Set()
+  const out = []
+  for (const a of list) {
+    const key = a.person_id ? `id:${a.person_id}` : `name:${String(a.participant_name || '').toLowerCase()}::${String(a.participant_role || '').toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(a)
+  }
+  return out
 }
 
 export default function NovaAta() {
   const navigate = useNavigate()
   const { push } = useToast()
   const [salvando, setSalvando] = useState(false)
+  const [pessoas, setPessoas] = useState([])
   const [novoMembro, setNovoMembro] = useState('')
+  const pessoasCarregadas = useRef(false)
   const [form, setForm] = useState({
     title: '',
     meeting_type: 'DIRETORIA',
     meeting_date: new Date().toISOString().slice(0, 10),
     meeting_time: '',
-    location: 'Salinha da Atlética',
+    location: '',
     google_drive_url: '',
     topics: '',
     decisions: '',
     status: 'APROVADA',
-    attendance: CARGOS_DIRETORIA.map(participanteDiretor),
+    attendance: [],
   })
+
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const data = await listarPessoasDiretorio({ active: true })
+        if (!alive) return
+        setPessoas(data)
+        pessoasCarregadas.current = true
+      } catch {
+        if (!alive) return
+        pessoasCarregadas.current = true
+      }
+    })()
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    if (!pessoasCarregadas.current) return
+    setForm((o) => {
+      const guests = (o.attendance || []).filter((a) => a.isGuest)
+      const auto = participantesPorTipo(o.meeting_type, pessoas)
+      return { ...o, attendance: dedupeAttendance([...auto, ...guests]) }
+    })
+  }, [form.meeting_type, pessoas])
 
   const set = (k, v) => setForm((o) => ({ ...o, [k]: v }))
   const setAtt = (idx, patch) => setForm((o) => ({
@@ -44,14 +100,8 @@ export default function NovaAta() {
   }))
 
   const puxarDiretores = () => {
-    setForm((o) => {
-      const cur = o.attendance || []
-      const existing = new Set(cur.map((a) => String(a.participant_role || '').toLowerCase()))
-      const novos = CARGOS_DIRETORIA
-        .filter((role) => !existing.has(role.toLowerCase()))
-        .map(participanteDiretor)
-      return { ...o, attendance: [...cur, ...novos] }
-    })
+    const diretoria = (pessoas || []).filter((p) => p.active && p.person_type === 'DIRETORIA').map(pessoaParaParticipante)
+    setForm((o) => ({ ...o, attendance: dedupeAttendance([...(o.attendance || []), ...diretoria]) }))
   }
 
   const adicionarMembro = () => {
@@ -59,7 +109,7 @@ export default function NovaAta() {
     if (!nome) return
     setForm((o) => ({
       ...o,
-      attendance: [...(o.attendance || []), { participant_name: nome, participant_role: 'Membro', status: 'PRESENTE', justification: '' }],
+      attendance: dedupeAttendance([...(o.attendance || []), { participant_name: nome, participant_role: 'Convidado', status: 'PRESENTE', justification: '', isGuest: true }]),
     }))
     setNovoMembro('')
   }
@@ -67,6 +117,8 @@ export default function NovaAta() {
   const removerParticipante = (idx) => {
     setForm((o) => ({ ...o, attendance: (o.attendance || []).filter((_, i) => i !== idx) }))
   }
+
+  const attendanceCount = useMemo(() => (form.attendance || []).length, [form.attendance])
 
   const salvar = async (e) => {
     e.preventDefault()
@@ -93,7 +145,7 @@ export default function NovaAta() {
           </button>
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">Diretoria · secretaria</p>
           <h1 className="mt-1 flex items-center gap-2 text-[28px] font-extrabold uppercase leading-none tracking-tight [font-stretch:108%] sm:text-[36px]">
-            <FileText size={28} className="text-brand" /> Redigir Nova Ata Oficial
+            <FileText size={28} className="text-brand" /> Nova Ata Oficial
           </h1>
           <p className="mt-1.5 text-[12px] text-muted">Livro ata da AAAMCTN</p>
         </div>
@@ -104,7 +156,7 @@ export default function NovaAta() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand mb-4">Bloco 1 · Dados Gerais</p>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <Campo label="Título da Reunião" required className="md:col-span-2 xl:col-span-2">
-              <input value={form.title} onChange={(e) => set('title', e.target.value)} className={inputCls} placeholder='Ex: "Reunião Geral #05"' required />
+              <input value={form.title} onChange={(e) => set('title', e.target.value)} className={inputCls} placeholder="Ex: Reunião Ordinária da Diretoria" required />
             </Campo>
             <Campo label="Tipo de Reunião" required>
               <select value={form.meeting_type} onChange={(e) => set('meeting_type', e.target.value)} className={inputCls}>
@@ -130,10 +182,10 @@ export default function NovaAta() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand mb-4">Bloco 2 · Redação da Ata</p>
           <div className="grid gap-5 xl:grid-cols-2">
             <Campo label="Pautas Discutidas">
-              <textarea value={form.topics} onChange={(e) => set('topics', e.target.value)} className={`${inputCls} min-h-[260px] resize-y leading-relaxed`} placeholder="Descreva as pautas discutidas, pontos levantados e contexto da reunião..." />
+              <textarea value={form.topics} onChange={(e) => set('topics', e.target.value)} className={`${inputCls} min-h-[260px] resize-y leading-relaxed`} placeholder={'• Aprovação da ata anterior\n• Prestação de contas\n• Planejamento do evento'} />
             </Campo>
             <Campo label="Decisões e Deliberações">
-              <textarea value={form.decisions} onChange={(e) => set('decisions', e.target.value)} className={`${inputCls} min-h-[260px] resize-y leading-relaxed`} placeholder="Registre decisões tomadas, responsáveis, prazos e deliberações oficiais..." />
+              <textarea value={form.decisions} onChange={(e) => set('decisions', e.target.value)} className={`${inputCls} min-h-[260px] resize-y leading-relaxed`} placeholder={'• Aprovação do orçamento\n• Definição de responsáveis\n• Próximos prazos'} />
             </Campo>
           </div>
         </section>
@@ -142,27 +194,32 @@ export default function NovaAta() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">Bloco 3 · Chamada de Participantes Dinâmica</p>
-              <p className="text-[12px] text-muted mt-1">Registre presença dos diretores e de membros/atleticanos convidados.</p>
+              <p className="text-[12px] text-muted mt-1">
+                {form.meeting_type === 'DIRETORIA' && 'Diretoria ativa carregada automaticamente.'}
+                {form.meeting_type === 'ASSEMBLEIA_GERAL' && 'Diretoria e atleticanos ativos carregados automaticamente.'}
+                {form.meeting_type === 'EXTRAORDINARIA' && 'Seleção manual: adicione os participantes desta reunião.'}
+                {' '}Total: {attendanceCount}.
+              </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={puxarDiretores} className="press border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-2"><Users size={14} /> Puxar Diretores</button>
-            </div>
+            <button type="button" onClick={puxarDiretores} className="press border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-2"><Users size={14} /> Puxar Diretores</button>
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row mb-4">
-            <input value={novoMembro} onChange={(e) => setNovoMembro(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adicionarMembro() } }} className={`${inputCls} flex-1`} placeholder="Nome do membro/atleticano avulso..." />
-            <button type="button" onClick={adicionarMembro} className="press border border-line px-3 py-2.5 text-[12px] font-semibold text-muted hover:text-bone inline-flex items-center gap-2"><Plus size={14} /> Adicionar Membro</button>
+            <input value={novoMembro} onChange={(e) => setNovoMembro(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adicionarMembro() } }} className={`${inputCls} flex-1`} placeholder="Nome do convidado/membro avulso..." />
+            <button type="button" onClick={adicionarMembro} className="press border border-line px-3 py-2.5 text-[12px] font-semibold text-muted hover:text-bone inline-flex items-center gap-2"><Plus size={14} /> Adicionar Convidado</button>
           </div>
 
           <div className="space-y-2">
-            {(form.attendance || []).length === 0 ? (
-              <p className="text-[12px] text-muted border border-line/50 bg-ink/20 px-4 py-6 text-center">Nenhum participante adicionado.</p>
+            {form.attendance.length === 0 ? (
+              <p className="text-[12px] text-muted border border-line/50 bg-ink/20 px-4 py-6 text-center">
+                {form.meeting_type === 'EXTRAORDINARIA' ? 'Nenhum participante selecionado. Adicione manualmente.' : 'Nenhum participante carregado. Cadastre pessoas na Base de Pessoas ou adicione manualmente.'}
+              </p>
             ) : form.attendance.map((a, idx) => (
-              <div key={`${a.participant_role || 'p'}-${idx}`} className="border border-line/60 bg-ink/20 p-3 sm:p-4">
+              <div key={a.person_id || a.id || `${a.participant_role || 'p'}-${idx}`} className="border border-line/60 bg-ink/20 p-3 sm:p-4">
                 <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                   <div className="grid gap-2 sm:grid-cols-2 flex-1">
-                    <input value={a.participant_name || ''} onChange={(e) => setAtt(idx, { participant_name: e.target.value })} className={inputCls} placeholder="Nome do participante" />
-                    <input value={a.participant_role || ''} onChange={(e) => setAtt(idx, { participant_role: e.target.value })} className={inputCls} placeholder="Vínculo / Cargo" />
+                    <input value={a.participant_name} onChange={(e) => setAtt(idx, { participant_name: e.target.value })} className={inputCls} placeholder="Nome do participante" />
+                    <input value={a.participant_role} onChange={(e) => setAtt(idx, { participant_role: e.target.value })} className={inputCls} placeholder="Vínculo / Cargo" />
                   </div>
                   <div className="flex flex-wrap gap-2 xl:ml-3">
                     {['PRESENTE', 'FALTA', 'JUSTIFICADA'].map((st) => (

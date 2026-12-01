@@ -80,8 +80,12 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-[#060d17] text-white flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+    <div
+      className="relative min-h-[100dvh] text-white flex items-center justify-center p-4 bg-cover bg-[position:62%_center] md:bg-center"
+      style={{ backgroundImage: "url('/aaamctn-login-banner.png')" }}
+    >
+      <div className="absolute inset-0 bg-gradient-to-b from-[#060d17]/55 via-[#060d17]/65 to-[#060d17]/82 md:bg-gradient-to-r md:from-[#060d17]/82 md:via-[#060d17]/58 md:to-[#060d17]/72" />
+      <div className="relative z-10 w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
         {/* Lado Esquerdo: Identidade da Atlética */}
         <div className="flex flex-col items-center md:items-start text-center md:text-left space-y-4">
           <div className="relative">
@@ -91,14 +95,14 @@ export default function Login() {
           </div>
           <div>
             <h1 className="text-4xl md:text-5xl font-black tracking-widest text-white mt-1">AAAMCTN</h1>
-            <p className="text-sm text-gray-400 mt-3 max-w-sm">
+            <p className="text-sm text-gray-300 mt-3 max-w-sm">
               Gestão integrada, vendas em tempo real e controle total da atlética.
             </p>
           </div>
         </div>
 
         {/* Lado Direito: Formulário de Login */}
-        <div className="bg-[#0c1b2e] border border-[#16324a] rounded-lg p-8 relative">
+        <div className="bg-[#0c1b2e] border border-[#16324a] rounded-lg p-8 relative shadow-2xl">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-2xl font-bold text-white">Entrar no painel</h2>

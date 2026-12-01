@@ -367,6 +367,7 @@ export default function Secretaria() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => navigate('/admin/d/secretaria/pessoas')} className="press border border-line px-3 py-2 text-[12px] text-muted hover:text-bone inline-flex items-center gap-2"><Users size={14} /> Base de Pessoas</button>
           <button type="button" onClick={tab === 'atas' ? carregarAtas : carregar} className="press border border-line px-3 py-2 text-[12px] text-muted hover:text-bone inline-flex items-center gap-2"><RefreshCw size={14} /> Atualizar</button>
           {tab === 'socios' && <button type="button" onClick={abrirFinanceiro} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Landmark size={14} /> Lançar no Financeiro</button>}
         </div>

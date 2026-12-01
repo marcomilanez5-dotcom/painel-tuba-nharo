@@ -336,3 +336,71 @@ export async function atualizarAta(id, payload) {
   if (fullErr) throw msgErro(fullErr, 'Ata salva, mas houve falha ao recarregar.')
   return normalizarAta(full)
 }
+
+export const TIPOS_PESSOA = [
+  { value: 'DIRETORIA', label: 'Diretoria' },
+  { value: 'ATLETICANO', label: 'Atleticano' },
+]
+
+function normalizarPessoa(row) {
+  return {
+    id: row.id,
+    full_name: clean(row.full_name),
+    person_type: String(row.person_type || '').toUpperCase() === 'ATLETICANO' ? 'ATLETICANO' : 'DIRETORIA',
+    position: clean(row.position || row.cargo),
+    email: clean(row.email).toLowerCase(),
+    phone: clean(row.phone),
+    active: row.active !== false,
+    created_at: row.created_at || null,
+  }
+}
+
+export async function listarPessoasDiretorio({ personType, active, search } = {}) {
+  garantir()
+  let q = supabase.from('people_directory').select('*').order('full_name', { ascending: true })
+  if (personType) q = q.eq('person_type', String(personType).toUpperCase())
+  if (typeof active === 'boolean') q = q.eq('active', active)
+  const { data, error } = await q
+  if (error) throw msgErro(error, 'Erro ao carregar base de pessoas.')
+  let rows = (data ?? []).map(normalizarPessoa)
+  const term = clean(search).toLowerCase()
+  if (term) {
+    rows = rows.filter((p) => [p.full_name, p.position, p.email, p.phone, p.person_type].join(' ').toLowerCase().includes(term))
+  }
+  return rows
+}
+
+export async function salvarPessoaDiretorio(payload) {
+  garantir()
+  const body = {
+    full_name: clean(payload.full_name),
+    person_type: String(payload.person_type || 'DIRETORIA').toUpperCase() === 'ATLETICANO' ? 'ATLETICANO' : 'DIRETORIA',
+    position: clean(payload.position || payload.cargo) || null,
+    email: clean(payload.email).toLowerCase() || null,
+    phone: clean(payload.phone) || null,
+    active: payload.active !== false,
+    updated_at: new Date().toISOString(),
+  }
+  if (!body.full_name) throw new Error('Nome é obrigatório.')
+  if (!['DIRETORIA', 'ATLETICANO'].includes(body.person_type)) throw new Error('Tipo de pessoa inválido.')
+
+  const q = payload.id
+    ? supabase.from('people_directory').update(body).eq('id', payload.id).select('*').single()
+    : supabase.from('people_directory').insert(body).select('*').single()
+  const { data, error } = await q
+  if (error) throw msgErro(error, 'Erro ao salvar pessoa.')
+  return normalizarPessoa(data)
+}
+
+export async function alternarAtivoPessoaDiretorio(id, active) {
+  garantir()
+  if (!id) throw new Error('Pessoa inválida.')
+  const { data, error } = await supabase
+    .from('people_directory')
+    .update({ active: !!active, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select('*')
+    .single()
+  if (error) throw msgErro(error, 'Erro ao atualizar status da pessoa.')
+  return normalizarPessoa(data)
+}
