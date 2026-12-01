@@ -144,7 +144,7 @@ export async function buscarVendas(limite = 60) {
   return (data ?? []).map((v) => ({
     id: v.id,
     total: Number(v.total_amount ?? v.total ?? 0),
-    forma_pagamento: v.payment_method ?? v.forma_pagamento ?? '',
+    forma_pagamento: String(v.payment_method ?? v.forma_pagamento ?? '').trim().toLowerCase(),
     detalhe_pagamento: v.customer_name ?? v.detalhe_pagamento ?? '',
     created_at: v.created_at,
     vendedor: {
@@ -171,17 +171,20 @@ const PAYMENT_METHOD_DB = {
   dinheiro: 'DINHEIRO',
   cartao: 'CARTAO',
   cartão: 'CARTAO',
-  PIX: 'PIX',
-  DINHEIRO: 'DINHEIRO',
-  CARTAO: 'CARTAO',
-  CARTÃO: 'CARTAO',
 }
 
 function normalizarFormaPagamento(valor) {
-  const chave = String(valor ?? '').trim()
-  const metodo = PAYMENT_METHOD_DB[chave] || PAYMENT_METHOD_DB[chave.toLowerCase()]
-  if (!metodo) throw new Error('Forma de pagamento inválida. Use PIX, DINHEIRO ou CARTAO.')
-  return metodo
+  const raw = String(valor ?? '').trim()
+  const chave = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const direto = PAYMENT_METHOD_DB[chave]
+  if (direto) return direto
+
+  // Defesa: qualquer variante de cartão (débito/crédito) deve persistir como CARTAO.
+  if (chave.includes('cartao') || chave.includes('credito') || chave.includes('debito')) return 'CARTAO'
+  if (chave.includes('pix')) return 'PIX'
+  if (chave.includes('dinheiro')) return 'DINHEIRO'
+
+  throw new Error('Forma de pagamento inválida. Use PIX, DINHEIRO ou CARTAO.')
 }
 
 export async function registrarVenda({ itens, formaPagamento, sellerName = null, customerName = null, cardType = null }) {

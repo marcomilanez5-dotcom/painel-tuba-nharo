@@ -85,12 +85,15 @@ export function DataProvider({ children }) {
       if (!perfil) throw new Error('Sessão expirada. Entre novamente.')
 
       const nomeEfetivo = String(sellerNamePin ?? perfil.nome ?? '').trim() || perfil.nome
-      const cardTypeNorm = String(cardType ?? '').trim().toLowerCase()
+      const formaNorm = String(formaPagamento ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      const formaPagamentoSegura = formaNorm.includes('pix') ? 'pix' : formaNorm.includes('dinheiro') ? 'dinheiro' : 'cartao'
+      const cardTypeNorm = String(cardType ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      const cardTypeSeguro = cardTypeNorm.includes('credito') ? 'CREDITO' : cardTypeNorm.includes('debito') ? 'DEBITO' : null
       const detalhePagamento =
-        String(formaPagamento ?? '').toLowerCase() === 'cartao'
-          ? cardTypeNorm === 'credito'
+        formaPagamentoSegura === 'cartao'
+          ? cardTypeSeguro === 'CREDITO'
             ? 'Cartão de Crédito'
-            : cardTypeNorm === 'debito'
+            : cardTypeSeguro === 'DEBITO'
               ? 'Cartão de Débito'
               : null
           : null
@@ -99,7 +102,7 @@ export function DataProvider({ children }) {
         const base = demoRef.current ?? carregarDemo()
         const { dados, venda } = registrarVendaDemo(base, {
           itens,
-          formaPagamento,
+          formaPagamento: formaPagamentoSegura,
           vendedor: { id: perfil.id, nome: nomeEfetivo },
         })
         venda.detalhe_pagamento = detalhePagamento
@@ -109,11 +112,11 @@ export function DataProvider({ children }) {
         return venda
       }
 
-      const id = await registrarVenda({ itens, formaPagamento, sellerName: nomeEfetivo, cardType })
+      const id = await registrarVenda({ itens, formaPagamento: formaPagamentoSegura, sellerName: nomeEfetivo, cardType: cardTypeSeguro })
       const venda = {
         id: id ?? `venda-${Date.now()}`,
         total: itens.reduce((soma, item) => soma + item.preco * item.quantidade, 0),
-        forma_pagamento: formaPagamento,
+        forma_pagamento: formaPagamentoSegura,
         detalhe_pagamento: detalhePagamento,
         created_at: new Date().toISOString(),
         vendedor: { id: perfil.id, nome: nomeEfetivo },
