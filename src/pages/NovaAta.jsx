@@ -76,7 +76,7 @@ export default function NovaAta() {
     try {
       await salvarAta(form)
       push('Ata oficial salva com sucesso.')
-      navigate('/admin/d/secretaria')
+      navigate('/admin/d/secretaria', { state: { tab: 'atas' } })
     } catch (err) {
       push(err?.message || 'Erro ao salvar ata.', 'erro')
     } finally {

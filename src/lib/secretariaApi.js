@@ -119,15 +119,23 @@ export const CARGOS_DIRETORIA = [
 
 export const TIPOS_REUNIAO = [
   { value: 'DIRETORIA', label: 'Reunião de Diretoria' },
-  { value: 'ASSEMBLEIA', label: 'Assembleia Geral da Atlética' },
+  { value: 'ASSEMBLEIA_GERAL', label: 'Assembleia Geral da Atlética' },
+  { value: 'EXTRAORDINARIA', label: 'Reunião Extraordinária' },
 ]
+
+function normalizarTipoReuniao(value) {
+  const v = String(value || '').toUpperCase().trim()
+  if (v === 'ASSEMBLEIA' || v === 'ASSEMBLEIA_GERAL') return 'ASSEMBLEIA_GERAL'
+  if (v === 'EXTRAORDINARIA') return 'EXTRAORDINARIA'
+  return 'DIRETORIA'
+}
 
 function normalizarAta(row) {
   const attendance = Array.isArray(row?.meeting_attendance) ? row.meeting_attendance : (Array.isArray(row?.attendance) ? row.attendance : [])
   return {
     id: row.id,
     title: clean(row.title),
-    meeting_type: String(row.meeting_type || 'DIRETORIA').toUpperCase() === 'ASSEMBLEIA' ? 'ASSEMBLEIA' : 'DIRETORIA',
+    meeting_type: normalizarTipoReuniao(row.meeting_type),
     meeting_date: row.meeting_date || '',
     meeting_time: row.meeting_time || '',
     location: clean(row.location),
@@ -165,7 +173,7 @@ export async function listarAtas() {
 
 export async function salvarAta(payload) {
   garantir()
-  const meetingType = String(payload.meeting_type || 'DIRETORIA').toUpperCase() === 'ASSEMBLEIA' ? 'ASSEMBLEIA' : 'DIRETORIA'
+  const meetingType = normalizarTipoReuniao(payload.meeting_type)
   const body = {
     title: clean(payload.title),
     meeting_type: meetingType,

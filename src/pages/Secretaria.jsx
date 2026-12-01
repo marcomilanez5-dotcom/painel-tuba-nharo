@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   Users, RefreshCw, Search, Upload, FileSpreadsheet, BadgeCheck, UserPlus, Repeat2,
   Wallet, Landmark, X, Save, Phone, ExternalLink, IdCard, ShieldCheck,
@@ -120,6 +120,7 @@ function StatusBadge({ status }) {
 export default function Secretaria() {
   const { push } = useToast()
   const navigate = useNavigate()
+  const location = useLocation()
   const fileRef = useRef(null)
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState('')
@@ -137,7 +138,7 @@ export default function Secretaria() {
   const [financeSaving, setFinanceSaving] = useState(false)
   const [financeForm, setFinanceForm] = useState({ account_id: '', amount: 0, payment_method: 'PIX', entry_date: new Date().toISOString().slice(0, 10) })
 
-  const [tab, setTab] = useState('socios')
+  const [tab, setTab] = useState(location.state?.tab === 'atas' ? 'atas' : 'socios')
   const [atas, setAtas] = useState([])
   const [loadingAtas, setLoadingAtas] = useState(false)
   const [ataView, setAtaView] = useState(null)
@@ -262,7 +263,7 @@ export default function Secretaria() {
         <td style="padding:8px;border:1px solid #cfd8e3;">${esc(a.justification || '—')}</td>
         <td style="padding:8px;border:1px solid #cfd8e3;height:34px;"></td>
       </tr>`).join('')
-    const tipoLabel = ata.meeting_type === 'ASSEMBLEIA' ? 'ASSEMBLEIA GERAL DA ATLÉTICA' : 'REUNIÃO DA DIRETORIA'
+    const tipoLabel = ata.meeting_type === 'ASSEMBLEIA_GERAL' ? 'ASSEMBLEIA GERAL DA ATLÉTICA' : ata.meeting_type === 'EXTRAORDINARIA' ? 'REUNIÃO EXTRAORDINÁRIA' : 'REUNIÃO DA DIRETORIA'
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Ata - ${esc(ata.title)}</title>
       <style>
         body{font-family:Arial,Helvetica,sans-serif;color:#0c1b2e;margin:40px;line-height:1.45}
@@ -307,8 +308,11 @@ export default function Secretaria() {
 
   const relatorioPresenca = useMemo(() => {
     const atasFiltradas = atas.filter((a) => {
-      if (presencaFiltro === 'DIRETORIA') return String(a.meeting_type || 'DIRETORIA').toUpperCase() !== 'ASSEMBLEIA'
-      if (presencaFiltro === 'ASSEMBLEIA') return String(a.meeting_type || '').toUpperCase() === 'ASSEMBLEIA'
+      const t = String(a.meeting_type || 'DIRETORIA').toUpperCase()
+      const tipo = (t === 'ASSEMBLEIA' || t === 'ASSEMBLEIA_GERAL') ? 'ASSEMBLEIA_GERAL' : t === 'EXTRAORDINARIA' ? 'EXTRAORDINARIA' : 'DIRETORIA'
+      if (presencaFiltro === 'DIRETORIA') return tipo === 'DIRETORIA'
+      if (presencaFiltro === 'ASSEMBLEIA_GERAL') return tipo === 'ASSEMBLEIA_GERAL'
+      if (presencaFiltro === 'EXTRAORDINARIA') return tipo === 'EXTRAORDINARIA'
       return true
     })
     const map = new Map()
@@ -473,11 +477,12 @@ export default function Secretaria() {
                         const r = resumoPresenca(ata)
                         const dataFmt = ata.meeting_date ? new Date(`${ata.meeting_date}T00:00:00`).toLocaleDateString('pt-BR') : '—'
                         const horaFmt = ata.meeting_time ? String(ata.meeting_time).slice(0, 5) : ''
-                        const tipoLabel = ata.meeting_type === 'ASSEMBLEIA' ? 'Assembleia Geral' : 'Diretoria'
+                        const tipoLabel = ata.meeting_type === 'ASSEMBLEIA_GERAL' ? 'Assembleia Geral' : ata.meeting_type === 'EXTRAORDINARIA' ? 'Extraordinária' : 'Diretoria'
+                        const tipoCls = ata.meeting_type === 'ASSEMBLEIA_GERAL' ? 'border-gold/35 text-gold bg-gold/10' : ata.meeting_type === 'EXTRAORDINARIA' ? 'border-purple-400/35 text-purple-300 bg-purple-400/10' : 'border-brand/35 text-brand bg-brand/10'
                         return (
                           <tr key={ata.id} className="border-b border-line/30 last:border-0 align-top">
                             <td className="py-3 pr-3 text-muted whitespace-nowrap"><p>{dataFmt}</p>{horaFmt && <p className="text-[11px]">{horaFmt}</p>}</td>
-                            <td className="py-3 pr-3"><span className={`inline-flex border px-2 py-0.5 text-[10px] font-semibold ${ata.meeting_type === 'ASSEMBLEIA' ? 'border-gold/35 text-gold bg-gold/10' : 'border-brand/35 text-brand bg-brand/10'}`}>{tipoLabel}</span></td>
+                            <td className="py-3 pr-3"><span className={`inline-flex border px-2 py-0.5 text-[10px] font-semibold ${tipoCls}`}>{tipoLabel}</span></td>
                             <td className="py-3 pr-3"><p className="font-semibold text-bone">{ata.title}</p></td>
                             <td className="py-3 pr-3 text-muted">{ata.location || '—'}</td>
                             <td className="py-3 pr-3"><span className="inline-flex border border-brand/30 bg-brand/8 px-2 py-0.5 text-[11px] font-semibold text-brand">{r.presentes} Presentes / {r.faltas} Falta{r.faltas !== 1 ? 's' : ''}</span></td>
@@ -505,7 +510,8 @@ export default function Secretaria() {
                     <select value={presencaFiltro} onChange={(e) => setPresencaFiltro(e.target.value)} className={inputCls}>
                       <option value="TODAS">Todas as Reuniões</option>
                       <option value="DIRETORIA">Apenas Diretoria</option>
-                      <option value="ASSEMBLEIA">Apenas Assembleias Gerais</option>
+                      <option value="ASSEMBLEIA_GERAL">Apenas Assembleias Gerais</option>
+                      <option value="EXTRAORDINARIA">Apenas Extraordinárias</option>
                     </select>
                   </Campo>
                 </div>
@@ -630,7 +636,7 @@ export default function Secretaria() {
             return (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2 text-[12px] border border-line/60 bg-ink/20 p-4">
-                  <p><span className="text-muted">Tipo:</span> <span className="text-bone font-medium">{ataView.meeting_type === 'ASSEMBLEIA' ? 'Assembleia Geral da Atlética' : 'Reunião de Diretoria'}</span></p>
+                  <p><span className="text-muted">Tipo:</span> <span className="text-bone font-medium">{ataView.meeting_type === 'ASSEMBLEIA_GERAL' ? 'Assembleia Geral da Atlética' : ataView.meeting_type === 'EXTRAORDINARIA' ? 'Reunião Extraordinária' : 'Reunião de Diretoria'}</span></p>
                   <p><span className="text-muted">Presença:</span> <span className="text-brand font-semibold">{r.presentes} Presentes / {r.faltas} Falta{r.faltas !== 1 ? 's' : ''}{r.justificadas ? ` / ${r.justificadas} Just.` : ''}</span></p>
                   <p><span className="text-muted">Data:</span> <span className="text-bone font-medium">{dataFmt}</span></p>
                   <p><span className="text-muted">Horário:</span> <span className="text-bone font-medium">{horaFmt}</span></p>
