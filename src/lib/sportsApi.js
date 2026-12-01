@@ -197,18 +197,18 @@ export async function listarPresencasSessao(sessionId) {
   garantir()
   const { data, error } = await supabase
     .from('sports_attendance')
-    .select('id,session_id,athlete_id,status')
+    .select('id,session_id,athlete_id,present')
     .eq('session_id', sessionId)
   if (error) throw msgErro(error, 'Erro ao carregar presenças.')
   return data ?? []
 }
 
-export async function upsertPresenca({ session_id, athlete_id, status }) {
+export async function upsertPresenca({ session_id, athlete_id, present }) {
   garantir()
   const { data, error } = await supabase
     .from('sports_attendance')
-    .upsert({ session_id, athlete_id, status }, { onConflict: 'session_id,athlete_id' })
-    .select('id,session_id,athlete_id,status')
+    .upsert({ session_id, athlete_id, present: !!present }, { onConflict: 'session_id,athlete_id' })
+    .select('id,session_id,athlete_id,present')
     .single()
   if (error) throw msgErro(error, 'Erro ao salvar presença.')
   return data
@@ -226,7 +226,7 @@ export async function listarPresencasPorModalidade(modalityId) {
   if (!ids.length) return { sessions: [], attendance: [] }
   const { data: attendance, error: aErr } = await supabase
     .from('sports_attendance')
-    .select('session_id,athlete_id,status')
+    .select('session_id,athlete_id,present')
     .in('session_id', ids)
   if (aErr) throw msgErro(aErr, 'Erro ao carregar presenças da modalidade.')
   return { sessions: ids, attendance: attendance ?? [] }
@@ -239,13 +239,12 @@ export async function listarTaxasPresencaPorModalidade(modalityId) {
   for (const a of attendance) {
     const cur = byAthlete.get(a.athlete_id) || { present: 0, total: 0 }
     cur.total += 1
-    if (String(a.status).toUpperCase() === 'PRESENTE') cur.present += 1
+    if (a.present === true) cur.present += 1
     byAthlete.set(a.athlete_id, cur)
   }
   // convert to rate over totalSessions (missing record counts as not marked; use marked total if you prefer)
   const rates = {}
   for (const [athleteId, v] of byAthlete.entries()) {
-    const denom = totalSessions || v.total || 1
     rates[athleteId] = { present: v.present, total: totalSessions, rate: totalSessions ? (v.present / totalSessions) * 100 : 0 }
   }
   return { totalSessions, rates }

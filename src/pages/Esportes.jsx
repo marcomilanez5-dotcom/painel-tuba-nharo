@@ -257,12 +257,15 @@ export default function Esportes() {
     return atletas.filter((a) => a.modalities?.some((m) => m.modality_id === modPresenca))
   }, [atletas, modPresenca])
 
-  const statusPresenca = (athleteId) => presencas.find((p) => p.athlete_id === athleteId)?.status || null
+  const statusPresenca = (athleteId) => {
+    const p = presencas.find((x) => x.athlete_id === athleteId)
+    return p ? p.present === true : null
+  }
 
-  const marcarPresenca = async (athleteId, status) => {
+  const marcarPresenca = async (athleteId, present) => {
     if (!sessaoSel) return
     try {
-      const saved = await upsertPresenca({ session_id: sessaoSel, athlete_id: athleteId, status })
+      const saved = await upsertPresenca({ session_id: sessaoSel, athlete_id: athleteId, present: !!present })
       setPresencas((prev) => {
         const idx = prev.findIndex((p) => p.athlete_id === athleteId)
         if (idx >= 0) { const n = [...prev]; n[idx] = saved; return n }
@@ -509,8 +512,8 @@ export default function Esportes() {
                                 <p className="text-[11px] text-muted">Presença: <span className={rate >= 75 ? 'text-emerald-400' : rate >= 50 ? 'text-gold' : 'text-rose-400'}>{rate.toFixed(0)}%</span></p>
                               </div>
                               <div className="flex gap-2">
-                                <button type="button" onClick={() => marcarPresenca(a.id, 'PRESENTE')} className={`press border px-3 py-1.5 text-[11px] font-semibold ${st === 'PRESENTE' ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-400' : 'border-line text-muted hover:text-bone'}`}>Presente</button>
-                                <button type="button" onClick={() => marcarPresenca(a.id, 'FALTA')} className={`press border px-3 py-1.5 text-[11px] font-semibold ${st === 'FALTA' ? 'border-rose-400/50 bg-rose-400/15 text-rose-400' : 'border-line text-muted hover:text-bone'}`}>Falta</button>
+                                <button type="button" onClick={() => marcarPresenca(a.id, true)} className={`press border px-3 py-1.5 text-[11px] font-semibold ${st === true ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-400' : 'border-line text-muted hover:text-bone'}`}>Presente</button>
+                                <button type="button" onClick={() => marcarPresenca(a.id, false)} className={`press border px-3 py-1.5 text-[11px] font-semibold ${st === false ? 'border-rose-400/50 bg-rose-400/15 text-rose-400' : 'border-line text-muted hover:text-bone'}`}>Falta</button>
                               </div>
                             </div>
                           )
