@@ -33,6 +33,10 @@ function msgErro(error, fallback = 'Erro ao acessar o financeiro.') {
   return new Error(msg || fallback)
 }
 
+export function emitirAtualizacaoFinanceira() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('finance:updated'))
+}
+
 function normalizarEntry(row) {
   if (!row) return null
   return {
@@ -274,6 +278,7 @@ export async function criarLancamento(payload) {
     .single()
 
   if (error) throw msgErro(error, 'Erro ao criar lançamento.')
+  emitirAtualizacaoFinanceira()
   return normalizarEntry(data)
 }
 
@@ -298,6 +303,7 @@ export async function confirmarLancamento(id) {
     .single()
 
   if (error) throw msgErro(error, 'Erro ao confirmar lançamento.')
+  emitirAtualizacaoFinanceira()
   return normalizarEntry(data)
 }
 
@@ -316,6 +322,7 @@ export async function cancelarLancamento(id, motivo) {
     .single()
 
   if (error) throw msgErro(error, 'Erro ao cancelar lançamento.')
+  emitirAtualizacaoFinanceira()
   return normalizarEntry(data)
 }
 

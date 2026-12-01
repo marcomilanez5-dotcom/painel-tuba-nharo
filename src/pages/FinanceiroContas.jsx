@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Landmark, Plus, Pencil, Archive, RefreshCw, Wallet, X, Save, AlertTriangle } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
 import { brl } from '../lib/format'
@@ -56,7 +56,7 @@ export default function FinanceiroContas() {
   const [salvando, setSalvando] = useState(false)
   const [mostrarInativas, setMostrarInativas] = useState(false)
 
-  const carregar = async () => {
+  const carregar = useCallback(async () => {
     setCarregando(true)
     setErro('')
     try {
@@ -68,9 +68,14 @@ export default function FinanceiroContas() {
     } finally {
       setCarregando(false)
     }
-  }
+  }, [])
 
-  useEffect(() => { carregar() }, [])
+  useEffect(() => { carregar() }, [carregar])
+  useEffect(() => {
+    const onFinanceUpdated = () => { carregar() }
+    window.addEventListener('finance:updated', onFinanceUpdated)
+    return () => window.removeEventListener('finance:updated', onFinanceUpdated)
+  }, [carregar])
 
   const saldoPorId = useMemo(() => new Map(saldos.map((s) => [s.account_id, s])), [saldos])
 

@@ -15,6 +15,7 @@ import {
   importarIngressosNittio, recalcularReceitaOnlineNittio, listarIngressosNittio,
   listarResumoEventosFestas,
 } from '../lib/eventsApi'
+import { listarContas, listarCategorias, criarLancamento } from '../lib/financeApi'
 
 const STATUS_EVENTO = ['PLANEJADO', 'VENDAS_ABERTAS', 'ENCERRADO']
 const CATEGORIAS_DESPESA = ['Bebidas', 'DJ/Som', 'Local', 'Segurança', 'Limpeza', 'Outros']
@@ -56,7 +57,7 @@ function Modal({ title, subtitle, onClose, children, wide = false, size = '' }) 
 }
 
 const emptyBatch = (partyId) => ({ id: null, party_id: partyId, name: '', price: 0, total_quantity: 100, available_in_room: true, active: true })
-const emptyExpense = (partyId) => ({ id: null, party_id: partyId, category: 'Bebidas', description: '', amount: 0, paid: false })
+const emptyExpense = (partyId) => ({ id: null, party_id: partyId, category: 'Bebidas', description: '', amount: 0, paid: false, account_id: '', originalPaid: false })
 
 function parseCsvLine(line, delim) {
   const out = []
@@ -231,6 +232,8 @@ export default function Eventos() {
   const [editExpense, setEditExpense] = useState(null)
   const [editEvento, setEditEvento] = useState(null)
   const [salvando, setSalvando] = useState(false)
+  const [financeAccounts, setFinanceAccounts] = useState([])
+  const [financeCategorias, setFinanceCategorias] = useState([])
 
   const [saleForm, setSaleForm] = useState({ batch_id: '', customer_name: '', customer_phone: '', quantity: 1, payment_method: 'PIX' })
   const [selling, setSelling] = useState(false)
@@ -263,6 +266,15 @@ export default function Eventos() {
 
   useEffect(() => { carregarEventos() }, [carregarEventos])
   useEffect(() => { carregarDetalhes(eventoAbertoId) }, [eventoAbertoId, carregarDetalhes])
+  useEffect(() => {
+    ;(async () => {
+      try {
+        const [acc, cats] = await Promise.all([listarContas(), listarCategorias({ activeOnly: true })])
+        setFinanceAccounts((acc || []).filter((a) => a.active !== false))
+        setFinanceCategorias(cats || [])
+      } catch (e) { console.error('[Eventos] erro ao carregar contas/categorias financeiras', e) }
+    })()
+  }, [])
   useEffect(() => {
     if (!editExpense) return
     const prev = document.body.style.overflow
@@ -358,9 +370,29 @@ export default function Eventos() {
   const salvarExpense = async (e) => {
     e.preventDefault()
     if (!editExpense?.description?.trim()) return push('Descrição é obrigatória.', 'erro')
+    if (editExpense?.paid && !editExpense?.account_id) return push('Selecione a conta de saída para despesa paga.', 'erro')
     setSalvando(true)
     try {
-      await salvarDespesaFesta(editExpense)
+      const saved = await salvarDespesaFesta(editExpense)
+      const wasPaid = !!editExpense.originalPaid
+      const isPaid = !!editExpense.paid
+      if (isPaid && editExpense.account_id && (!editExpense.id || !wasPaid)) {
+        const catEventos = financeCategorias.find((c) => String(c.kind || '').toUpperCase() === 'DESPESA' && /evento/i.test(String(c.name || c.slug || '')))
+        try {
+          await criarLancamento({
+            kind: 'DESPESA',
+            status: 'CONFIRMADO',
+            amount: Number(editExpense.amount || 0),
+            entry_date: new Date().toISOString().slice(0, 10),
+            account_id: editExpense.account_id,
+            category_id: catEventos?.id || null,
+            description: `Festa ${eventoAtual?.name || ''}: ${String(editExpense.description || '').trim()}`.trim(),
+          })
+        } catch (finErr) {
+          console.error('[Eventos] erro ao lançar despesa no financeiro', finErr)
+          push(finErr?.message || 'Despesa salva, mas houve falha ao lançar no financeiro.', 'erro')
+        }
+      }
       push(editExpense.id ? 'Despesa atualizada.' : 'Despesa adicionada.')
       setEditExpense(null)
       await carregarDetalhes(eventoAbertoId)
@@ -370,7 +402,11 @@ export default function Eventos() {
   }
 
   const togglePaid = async (d) => {
-    try { await alternarDespesaPaga(d.id, !d.paid); await carregarDetalhes(eventoAbertoId); await carregarEventos() }
+    if (!d.paid) {
+      setEditExpense({ ...emptyExpense(d.party_id || eventoAbertoId), ...d, paid: true, account_id: d.account_id || '', originalPaid: !!d.paid })
+      return
+    }
+    try { await alternarDespesaPaga(d.id, false); await carregarDetalhes(eventoAbertoId); await carregarEventos() }
     catch (err) { push(err?.message || 'Erro ao atualizar despesa.', 'erro') }
   }
   const removerDespesa = async (d) => {
@@ -671,6 +707,12 @@ export default function Eventos() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Campo label="Categoria"><select value={editExpense.category} onChange={(e) => setD('category', e.target.value)} className={inputCls}>{CATEGORIAS_DESPESA.map((c) => <option key={c} value={c}>{c}</option>)}</select></Campo>
                 <Campo label="Valor (R$)" required><input type="number" min="0.01" step="0.01" value={editExpense.amount ?? 0} onChange={(e) => setD('amount', e.target.value)} className={inputCls} required /></Campo>
+                <Campo label="Conta de Saída" required={!!editExpense.paid} className="sm:col-span-2">
+                  <select value={editExpense.account_id || ''} onChange={(e) => setD('account_id', e.target.value)} className={inputCls}>
+                    <option value="">Selecione a conta...</option>
+                    {financeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name} {a.kind ? `(${a.kind})` : ''}</option>)}
+                  </select>
+                </Campo>
               </div>
               <Campo label="Descrição" required><input value={editExpense.description} onChange={(e) => setD('description', e.target.value)} className={inputCls} required /></Campo>
               <label className="flex items-center gap-2 text-[12px] text-bone"><input type="checkbox" checked={!!editExpense.paid} onChange={(e) => setD('paid', e.target.checked)} /> Pago</label>

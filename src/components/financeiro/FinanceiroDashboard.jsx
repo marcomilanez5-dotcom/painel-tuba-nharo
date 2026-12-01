@@ -141,6 +141,12 @@ export default function FinanceiroDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(() => {
+    const onFinanceUpdated = () => { carregar(filtros) }
+    window.addEventListener('finance:updated', onFinanceUpdated)
+    return () => window.removeEventListener('finance:updated', onFinanceUpdated)
+  }, [carregar, filtros])
+
   const aplicarFiltros = async (novos) => {
     setFiltros(novos)
     await carregar(novos)
