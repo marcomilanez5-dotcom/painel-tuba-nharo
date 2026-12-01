@@ -7,7 +7,7 @@ import {
 import Brasao from '../components/Brasao'
 import { useToast } from '../context/ToastContext'
 import { brl, numero } from '../lib/format'
-import { listarSocios, upsertSociosNittio, normalizeWhatsapp, listarAtas, salvarAta, excluirAta, CARGOS_DIRETORIA } from '../lib/secretariaApi'
+import { listarSocios, upsertSociosNittio, normalizeWhatsapp, listarAtas, salvarAta, excluirAta, CARGOS_DIRETORIA, TIPOS_REUNIAO } from '../lib/secretariaApi'
 import { listarContas, listarCategorias, criarLancamento } from '../lib/financeApi'
 
 const inputCls = 'field !pl-3 py-2 text-[13px]'
@@ -141,17 +141,20 @@ export default function Secretaria() {
   const [ataEdit, setAtaEdit] = useState(null)
   const [ataView, setAtaView] = useState(null)
   const [salvandoAta, setSalvandoAta] = useState(false)
+  const [atasSubTab, setAtasSubTab] = useState('atas')
+  const [presencaFiltro, setPresencaFiltro] = useState('TODAS')
 
-  const ataVazia = () => ({
+  const ataVazia = (meetingType = 'DIRETORIA') => ({
     id: null,
     title: '',
+    meeting_type: meetingType,
     meeting_date: new Date().toISOString().slice(0, 10),
     meeting_time: '',
     location: 'Salinha da Atlética',
     google_drive_url: '',
     agenda: '',
     decisions: '',
-    attendance: CARGOS_DIRETORIA.map((role) => ({ role, director_name: role, status: 'PRESENTE', justification: '' })),
+    attendance: CARGOS_DIRETORIA.map((role) => ({ participant_name: role, participant_role: role, status: 'PRESENTE', justification: '' })),
   })
 
   const carregar = useCallback(async () => {
@@ -255,6 +258,28 @@ export default function Secretaria() {
     attendance: (o?.attendance || []).map((a, i) => i === idx ? { ...a, ...patch } : a),
   }))
 
+  const carregarDiretoresNaAta = () => {
+    setAtaEdit((o) => {
+      const cur = o?.attendance || []
+      const existing = new Set(cur.map((a) => String(a.participant_role || a.role || '').toLowerCase()))
+      const novos = CARGOS_DIRETORIA
+        .filter((role) => !existing.has(role.toLowerCase()))
+        .map((role) => ({ participant_name: role, participant_role: role, status: 'PRESENTE', justification: '' }))
+      return { ...o, attendance: [...cur, ...novos] }
+    })
+  }
+
+  const adicionarParticipanteNaAta = () => {
+    setAtaEdit((o) => ({
+      ...o,
+      attendance: [...(o?.attendance || []), { participant_name: '', participant_role: 'Membro', status: 'PRESENTE', justification: '' }],
+    }))
+  }
+
+  const removerParticipanteDaAta = (idx) => {
+    setAtaEdit((o) => ({ ...o, attendance: (o?.attendance || []).filter((_, i) => i !== idx) }))
+  }
+
   const salvarAtaForm = async (e) => {
     e.preventDefault()
     if (!ataEdit?.title?.trim()) return push('Título da reunião é obrigatório.', 'erro')
@@ -286,12 +311,13 @@ export default function Secretaria() {
     const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     const attRows = (ata.attendance || []).map((a) => `
       <tr>
-        <td style="padding:8px;border:1px solid #cfd8e3;">${esc(a.role || '')}</td>
-        <td style="padding:8px;border:1px solid #cfd8e3;">${esc(a.director_name || a.role || '')}</td>
+        <td style="padding:8px;border:1px solid #cfd8e3;">${esc(a.participant_role || a.role || '')}</td>
+        <td style="padding:8px;border:1px solid #cfd8e3;">${esc(a.participant_name || a.director_name || a.role || '')}</td>
         <td style="padding:8px;border:1px solid #cfd8e3;">${esc(a.status || '')}</td>
         <td style="padding:8px;border:1px solid #cfd8e3;">${esc(a.justification || '—')}</td>
         <td style="padding:8px;border:1px solid #cfd8e3;height:34px;"></td>
       </tr>`).join('')
+    const tipoLabel = ata.meeting_type === 'ASSEMBLEIA' ? 'ASSEMBLEIA GERAL DA ATLÉTICA' : 'REUNIÃO DA DIRETORIA'
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Ata - ${esc(ata.title)}</title>
       <style>
         body{font-family:Arial,Helvetica,sans-serif;color:#0c1b2e;margin:40px;line-height:1.45}
@@ -309,7 +335,7 @@ export default function Secretaria() {
       </style></head><body>
       <div class="header">
         <p>ASSOCIAÇÃO ATLÉTICA ACADÊMICA DE MEDICINA CACIQUE TUBÁ-NHARÔ</p>
-        <h1>ATA DE REUNIÃO DA DIRETORIA</h1>
+        <h1>ATA DE ${esc(tipoLabel)}</h1>
         <p>Livro Ata Oficial · AAAMCTN</p>
       </div>
       <div class="meta">
@@ -321,7 +347,7 @@ export default function Secretaria() {
       <div class="box"><h2>Pautas Discutidas</h2><div class="content">${esc(ata.agenda || '—')}</div></div>
       <div class="box"><h2>Decisões e Deliberações</h2><div class="content">${esc(ata.decisions || '—')}</div></div>
       <div class="box"><h2>Lista de Chamada / Assinaturas</h2>
-        <table><thead><tr><th>Cargo</th><th>Diretor(a)</th><th>Status</th><th>Justificativa</th><th>Assinatura</th></tr></thead><tbody>${attRows || '<tr><td colspan="5" style="padding:10px;border:1px solid #cfd8e3;">Sem registro de chamada.</td></tr>'}</tbody></table>
+        <table><thead><tr><th>Cargo/Vínculo</th><th>Participante</th><th>Status</th><th>Justificativa</th><th>Assinatura</th></tr></thead><tbody>${attRows || '<tr><td colspan="5" style="padding:10px;border:1px solid #cfd8e3;">Sem registro de chamada.</td></tr>'}</tbody></table>
         <p style="margin-top:8px;font-size:12px;color:#334155;">Resumo: ${r.presentes} presente(s), ${r.faltas} falta(s), ${r.justificadas} justificada(s).</p>
       </div>
       <div class="footer">Documento gerado pelo Painel AAAMCTN em ${new Date().toLocaleString('pt-BR')}.</div>
@@ -332,6 +358,50 @@ export default function Secretaria() {
     w.document.close()
     w.focus()
     setTimeout(() => w.print(), 250)
+  }
+
+  const relatorioPresenca = useMemo(() => {
+    const atasFiltradas = atas.filter((a) => {
+      if (presencaFiltro === 'DIRETORIA') return String(a.meeting_type || 'DIRETORIA').toUpperCase() !== 'ASSEMBLEIA'
+      if (presencaFiltro === 'ASSEMBLEIA') return String(a.meeting_type || '').toUpperCase() === 'ASSEMBLEIA'
+      return true
+    })
+    const map = new Map()
+    for (const ata of atasFiltradas) {
+      for (const att of (ata.attendance || [])) {
+        const nome = String(att.participant_name || att.director_name || att.role || '').trim()
+        if (!nome) continue
+        const key = nome.toLowerCase()
+        if (!map.has(key)) map.set(key, { nome, vinculo: '', total: 0, presentes: 0, faltas: 0, justificadas: 0 })
+        const row = map.get(key)
+        const role = String(att.participant_role || att.role || '').trim()
+        const isDiretor = CARGOS_DIRETORIA.some((c) => c.toLowerCase() === role.toLowerCase())
+        if (!row.vinculo) row.vinculo = isDiretor ? 'Diretor' : 'Membro'
+        else if (isDiretor) row.vinculo = 'Diretor'
+        row.total += 1
+        const st = String(att.status || '').toUpperCase()
+        if (st === 'PRESENTE') row.presentes += 1
+        else if (st === 'JUSTIFICADA') row.justificadas += 1
+        else row.faltas += 1
+      }
+    }
+    return Array.from(map.values()).map((r) => {
+      const taxa = r.total ? (r.presentes / r.total) * 100 : 0
+      return { ...r, taxa }
+    }).sort((a, b) => b.taxa - a.taxa || a.nome.localeCompare(b.nome))
+  }, [atas, presencaFiltro])
+
+  const exportarPresencaCSV = () => {
+    const header = ['Nome', 'Vínculo', 'Total de Reuniões', 'Presenças', 'Faltas', 'Justificadas', 'Taxa de Assiduidade (%)']
+    const lines = relatorioPresenca.map((r) => [r.nome, r.vinculo, r.total, r.presentes, r.faltas, r.justificadas, r.taxa.toFixed(1)])
+    const csv = [header, ...lines].map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n')
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `relacao-presenca-reunioes-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -426,53 +496,110 @@ export default function Secretaria() {
       {tab === 'atas' && (
         <section className="space-y-4">
           <div className="panel p-4 sm:p-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
               <div>
                 <h2 className="text-[18px] font-bold text-bone">Atas de Reunião da Diretoria</h2>
                 <p className="text-[12px] text-muted mt-1">Livro ata oficial, controle de presença e arquivo no Google Drive</p>
               </div>
-              <button type="button" onClick={() => setAtaEdit(ataVazia())} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Plus size={14} /> Nova Ata</button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setAtasSubTab('atas')} className={`press px-3 py-2 text-[12px] font-semibold border ${atasSubTab === 'atas' ? 'border-[#38b6ff]/60 bg-[#38b6ff]/12 text-[#38b6ff]' : 'border-line text-muted hover:text-bone'}`}>📋 Atas</button>
+                <button type="button" onClick={() => setAtasSubTab('presenca')} className={`press px-3 py-2 text-[12px] font-semibold border ${atasSubTab === 'presenca' ? 'border-[#38b6ff]/60 bg-[#38b6ff]/12 text-[#38b6ff]' : 'border-line text-muted hover:text-bone'}`}>📊 Relação de Presença em Reuniões</button>
+              </div>
             </div>
           </div>
 
-          <div className="panel p-4 sm:p-5">
-            {loadingAtas ? (
-              <p className="text-[12px] text-muted">Carregando atas...</p>
-            ) : atas.length === 0 ? (
-              <p className="text-[13px] text-muted border border-line/50 bg-ink/20 px-4 py-8 text-center">Nenhuma ata registrada.</p>
-            ) : (
+          {atasSubTab === 'atas' ? (
+            <div className="panel p-4 sm:p-5">
+              <div className="flex justify-end mb-4">
+                <button type="button" onClick={() => setAtaEdit(ataVazia())} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Plus size={14} /> Nova Ata</button>
+              </div>
+              {loadingAtas ? (
+                <p className="text-[12px] text-muted">Carregando atas...</p>
+              ) : atas.length === 0 ? (
+                <p className="text-[13px] text-muted border border-line/50 bg-ink/20 px-4 py-8 text-center">Nenhuma ata registrada.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1040px] text-left text-[12px]">
+                    <thead><tr className="border-b border-line/70 text-muted">
+                      <th className="py-2.5 pr-3">Data / Horário</th><th className="py-2.5 pr-3">Tipo</th><th className="py-2.5 pr-3">Título</th><th className="py-2.5 pr-3">Local</th><th className="py-2.5 pr-3">Presença</th><th className="py-2.5 text-right">Ações</th>
+                    </tr></thead>
+                    <tbody>
+                      {atas.map((ata) => {
+                        const r = resumoPresenca(ata)
+                        const dataFmt = ata.meeting_date ? new Date(`${ata.meeting_date}T00:00:00`).toLocaleDateString('pt-BR') : '—'
+                        const horaFmt = ata.meeting_time ? String(ata.meeting_time).slice(0, 5) : ''
+                        const tipoLabel = ata.meeting_type === 'ASSEMBLEIA' ? 'Assembleia Geral' : 'Diretoria'
+                        return (
+                          <tr key={ata.id} className="border-b border-line/30 last:border-0 align-top">
+                            <td className="py-3 pr-3 text-muted whitespace-nowrap"><p>{dataFmt}</p>{horaFmt && <p className="text-[11px]">{horaFmt}</p>}</td>
+                            <td className="py-3 pr-3"><span className={`inline-flex border px-2 py-0.5 text-[10px] font-semibold ${ata.meeting_type === 'ASSEMBLEIA' ? 'border-gold/35 text-gold bg-gold/10' : 'border-brand/35 text-brand bg-brand/10'}`}>{tipoLabel}</span></td>
+                            <td className="py-3 pr-3"><p className="font-semibold text-bone">{ata.title}</p></td>
+                            <td className="py-3 pr-3 text-muted">{ata.location || '—'}</td>
+                            <td className="py-3 pr-3"><span className="inline-flex border border-brand/30 bg-brand/8 px-2 py-0.5 text-[11px] font-semibold text-brand">{r.presentes} Presentes / {r.faltas} Falta{r.faltas !== 1 ? 's' : ''}</span></td>
+                            <td className="py-3">
+                              <div className="flex justify-end gap-2 flex-wrap">
+                                {ata.google_drive_url && <a href={ata.google_drive_url} target="_blank" rel="noreferrer" className="press border border-line px-2.5 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Link2 size={12} /> 📁 Abrir no Drive</a>}
+                                <button type="button" onClick={() => setAtaView(ata)} className="press border border-brand/35 bg-brand/5 px-2.5 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-1"><Eye size={12} /> 👁️ Ver Ata</button>
+                                <button type="button" onClick={() => imprimirAta(ata)} className="press border border-line px-2.5 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Printer size={12} /> 🖨️ Imprimir Ata</button>
+                                <button type="button" onClick={() => removerAta(ata)} className="press border border-danger/30 px-2.5 py-1.5 text-[11px] text-danger hover:bg-danger/10 inline-flex items-center gap-1"><Trash2 size={12} /> Excluir</button>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="panel p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Campo label="Filtro" className="sm:w-64">
+                    <select value={presencaFiltro} onChange={(e) => setPresencaFiltro(e.target.value)} className={inputCls}>
+                      <option value="TODAS">Todas as Reuniões</option>
+                      <option value="DIRETORIA">Apenas Diretoria</option>
+                      <option value="ASSEMBLEIA">Apenas Assembleias Gerais</option>
+                    </select>
+                  </Campo>
+                </div>
+                <button type="button" onClick={exportarPresencaCSV} className="press border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-2"><FileSpreadsheet size={14} /> Exportar Relatório CSV</button>
+              </div>
+              <div className="flex flex-wrap gap-2 text-[11px]">
+                <span className="border border-emerald-400/35 bg-emerald-400/10 px-2 py-1 text-emerald-400">≥ 80% Destaque</span>
+                <span className="border border-rose-400/35 bg-rose-400/10 px-2 py-1 text-rose-400">&lt; 60% Alerta de Faltas</span>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[980px] text-left text-[12px]">
                   <thead><tr className="border-b border-line/70 text-muted">
-                    <th className="py-2.5 pr-3">Data / Horário</th><th className="py-2.5 pr-3">Título</th><th className="py-2.5 pr-3">Local</th><th className="py-2.5 pr-3">Presença</th><th className="py-2.5 text-right">Ações</th>
+                    <th className="py-2.5 pr-3">Nome</th><th className="py-2.5 pr-3">Vínculo</th><th className="py-2.5 pr-3">Reuniões Convocado</th><th className="py-2.5 pr-3">Presenças</th><th className="py-2.5 pr-3">Faltas</th><th className="py-2.5 pr-3">Justificadas</th><th className="py-2.5 pr-3">Taxa de Assiduidade</th>
                   </tr></thead>
                   <tbody>
-                    {atas.map((ata) => {
-                      const r = resumoPresenca(ata)
-                      const dataFmt = ata.meeting_date ? new Date(`${ata.meeting_date}T00:00:00`).toLocaleDateString('pt-BR') : '—'
-                      const horaFmt = ata.meeting_time ? String(ata.meeting_time).slice(0, 5) : ''
-                      return (
-                        <tr key={ata.id} className="border-b border-line/30 last:border-0 align-top">
-                          <td className="py-3 pr-3 text-muted whitespace-nowrap"><p>{dataFmt}</p>{horaFmt && <p className="text-[11px]">{horaFmt}</p>}</td>
-                          <td className="py-3 pr-3"><p className="font-semibold text-bone">{ata.title}</p></td>
-                          <td className="py-3 pr-3 text-muted">{ata.location || '—'}</td>
-                          <td className="py-3 pr-3"><span className="inline-flex border border-brand/30 bg-brand/8 px-2 py-0.5 text-[11px] font-semibold text-brand">{r.presentes} Presentes / {r.faltas} Falta{r.faltas !== 1 ? 's' : ''}</span></td>
-                          <td className="py-3">
-                            <div className="flex justify-end gap-2 flex-wrap">
-                              {ata.google_drive_url && <a href={ata.google_drive_url} target="_blank" rel="noreferrer" className="press border border-line px-2.5 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Link2 size={12} /> 📁 Abrir no Drive</a>}
-                              <button type="button" onClick={() => setAtaView(ata)} className="press border border-brand/35 bg-brand/5 px-2.5 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-1"><Eye size={12} /> 👁️ Ver Ata</button>
-                              <button type="button" onClick={() => imprimirAta(ata)} className="press border border-line px-2.5 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Printer size={12} /> 🖨️ Imprimir Ata</button>
-                              <button type="button" onClick={() => removerAta(ata)} className="press border border-danger/30 px-2.5 py-1.5 text-[11px] text-danger hover:bg-danger/10 inline-flex items-center gap-1"><Trash2 size={12} /> Excluir</button>
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
+                    {relatorioPresenca.length === 0 ? (
+                      <tr><td colSpan={7} className="py-8 text-center text-muted">Nenhum registro de presença encontrado.</td></tr>
+                    ) : relatorioPresenca.map((r) => (
+                      <tr key={r.nome.toLowerCase()} className="border-b border-line/30 last:border-0">
+                        <td className="py-3 pr-3 font-medium text-bone">{r.nome}</td>
+                        <td className="py-3 pr-3"><span className={`inline-flex border px-2 py-0.5 text-[10px] font-semibold ${r.vinculo === 'Diretor' ? 'border-brand/35 text-brand bg-brand/10' : 'border-line/70 text-muted'}`}>{r.vinculo}</span></td>
+                        <td className="py-3 pr-3 tnum text-muted">{r.total}</td>
+                        <td className="py-3 pr-3"><span className="inline-flex border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-400 tnum">{r.presentes}</span></td>
+                        <td className="py-3 pr-3"><span className="inline-flex border border-rose-400/35 bg-rose-400/10 px-2 py-0.5 text-[11px] font-semibold text-rose-400 tnum">{r.faltas}</span></td>
+                        <td className="py-3 pr-3"><span className="inline-flex border border-gold/35 bg-gold/10 px-2 py-0.5 text-[11px] font-semibold text-gold tnum">{r.justificadas}</span></td>
+                        <td className="py-3 pr-3">
+                          <div className="flex items-center gap-2 min-w-[170px]">
+                            <div className="h-2 flex-1 bg-line/60 overflow-hidden"><div className={`h-full ${r.taxa >= 80 ? 'bg-emerald-400' : r.taxa < 60 ? 'bg-rose-400' : 'bg-gold'}`} style={{ width: `${Math.max(0, Math.min(100, r.taxa))}%` }} /></div>
+                            <span className="text-[11px] font-semibold tnum text-bone w-12 text-right">{r.taxa.toFixed(0)}%</span>
+                            {r.taxa >= 80 ? <span className="text-[10px] text-emerald-400">Destaque</span> : r.taxa < 60 ? <span className="text-[10px] text-rose-400">Alerta</span> : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -558,10 +685,11 @@ export default function Secretaria() {
             return (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2 text-[12px] border border-line/60 bg-ink/20 p-4">
+                  <p><span className="text-muted">Tipo:</span> <span className="text-bone font-medium">{ataView.meeting_type === 'ASSEMBLEIA' ? 'Assembleia Geral da Atlética' : 'Reunião de Diretoria'}</span></p>
+                  <p><span className="text-muted">Presença:</span> <span className="text-brand font-semibold">{r.presentes} Presentes / {r.faltas} Falta{r.faltas !== 1 ? 's' : ''}{r.justificadas ? ` / ${r.justificadas} Just.` : ''}</span></p>
                   <p><span className="text-muted">Data:</span> <span className="text-bone font-medium">{dataFmt}</span></p>
                   <p><span className="text-muted">Horário:</span> <span className="text-bone font-medium">{horaFmt}</span></p>
-                  <p><span className="text-muted">Local:</span> <span className="text-bone font-medium">{ataView.location || '—'}</span></p>
-                  <p><span className="text-muted">Presença:</span> <span className="text-brand font-semibold">{r.presentes} Presentes / {r.faltas} Falta{r.faltas !== 1 ? 's' : ''}{r.justificadas ? ` / ${r.justificadas} Just.` : ''}</span></p>
+                  <p className="sm:col-span-2"><span className="text-muted">Local:</span> <span className="text-bone font-medium">{ataView.location || '—'}</span></p>
                 </div>
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted mb-2">Pautas Discutidas</p>
@@ -575,12 +703,12 @@ export default function Secretaria() {
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted mb-2">Lista de Chamada</p>
                   <div className="overflow-x-auto border border-line/60">
                     <table className="w-full min-w-[560px] text-left text-[12px]">
-                      <thead><tr className="border-b border-line/70 text-muted bg-ink/30"><th className="py-2 px-3">Cargo</th><th className="py-2 px-3">Diretor(a)</th><th className="py-2 px-3">Status</th><th className="py-2 px-3">Justificativa</th></tr></thead>
+                      <thead><tr className="border-b border-line/70 text-muted bg-ink/30"><th className="py-2 px-3">Participante</th><th className="py-2 px-3">Vínculo</th><th className="py-2 px-3">Status</th><th className="py-2 px-3">Justificativa</th></tr></thead>
                       <tbody>
                         {(ataView.attendance || []).map((a, i) => (
                           <tr key={a.id || i} className="border-b border-line/30 last:border-0">
-                            <td className="py-2 px-3 text-bone">{a.role || '—'}</td>
-                            <td className="py-2 px-3 text-muted">{a.director_name || a.role || '—'}</td>
+                            <td className="py-2 px-3 text-bone">{a.participant_name || a.director_name || a.role || '—'}</td>
+                            <td className="py-2 px-3 text-muted">{a.participant_role || a.role || '—'}</td>
                             <td className="py-2 px-3">
                               <span className={`inline-flex border px-2 py-0.5 text-[10px] font-semibold ${a.status === 'PRESENTE' ? 'border-emerald-400/35 text-emerald-400 bg-emerald-400/10' : a.status === 'JUSTIFICADA' ? 'border-gold/35 text-gold bg-gold/10' : 'border-rose-400/35 text-rose-400 bg-rose-400/10'}`}>{a.status}</span>
                             </td>
@@ -605,7 +733,12 @@ export default function Secretaria() {
         <Modal title={ataEdit.id ? 'Editar Ata de Reunião' : 'Nova Ata de Reunião'} subtitle="Secretaria · Livro Ata" onClose={() => !salvandoAta && setAtaEdit(null)} wide>
           <form onSubmit={salvarAtaForm} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Campo label="Título da Reunião" required className="sm:col-span-2"><input value={ataEdit.title} onChange={(e) => setAta('title', e.target.value)} className={inputCls} placeholder='Ex: "Reunião Geral #05"' required /></Campo>
+              <Campo label="Tipo de Reunião" required>
+                <select value={ataEdit.meeting_type || 'DIRETORIA'} onChange={(e) => setAta('meeting_type', e.target.value)} className={inputCls}>
+                  {TIPOS_REUNIAO.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </Campo>
+              <Campo label="Título da Reunião" required><input value={ataEdit.title} onChange={(e) => setAta('title', e.target.value)} className={inputCls} placeholder='Ex: "Reunião Geral #05"' required /></Campo>
               <Campo label="Data" required><input type="date" value={ataEdit.meeting_date || ''} onChange={(e) => setAta('meeting_date', e.target.value)} className={inputCls} required /></Campo>
               <Campo label="Horário"><input type="time" value={ataEdit.meeting_time || ''} onChange={(e) => setAta('meeting_time', e.target.value)} className={inputCls} /></Campo>
               <Campo label="Local"><input value={ataEdit.location || ''} onChange={(e) => setAta('location', e.target.value)} className={inputCls} placeholder="Salinha da Atlética" /></Campo>
@@ -620,18 +753,30 @@ export default function Secretaria() {
             </Campo>
 
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted mb-2">Chamada da Diretoria Integrada</p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Lista de Chamada</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={carregarDiretoresNaAta} className="press border border-brand/35 bg-brand/5 px-3 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-1"><Plus size={12} /> Carregar Diretores</button>
+                  <button type="button" onClick={adicionarParticipanteNaAta} className="press border border-line px-3 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Plus size={12} /> Adicionar Participante</button>
+                </div>
+              </div>
               <div className="space-y-2">
-                {(ataEdit.attendance || []).map((a, idx) => (
-                  <div key={a.role || idx} className="border border-line/60 bg-ink/20 p-3">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <p className="text-[12px] font-semibold text-bone">{a.role}</p>
-                      <div className="flex flex-wrap gap-2">
+                {(ataEdit.attendance || []).length === 0 ? (
+                  <p className="text-[12px] text-muted border border-line/50 bg-ink/20 px-3 py-4 text-center">Nenhum participante adicionado.</p>
+                ) : (ataEdit.attendance || []).map((a, idx) => (
+                  <div key={`${a.participant_role || 'p'}-${idx}`} className="border border-line/60 bg-ink/20 p-3">
+                    <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="grid gap-2 sm:grid-cols-2 flex-1">
+                        <input value={a.participant_name || ''} onChange={(e) => setAtaAtt(idx, { participant_name: e.target.value })} className={inputCls} placeholder="Nome do participante" />
+                        <input value={a.participant_role || ''} onChange={(e) => setAtaAtt(idx, { participant_role: e.target.value })} className={inputCls} placeholder="Vínculo / Cargo" />
+                      </div>
+                      <div className="flex flex-wrap gap-2 lg:ml-3">
                         {['PRESENTE', 'FALTA', 'JUSTIFICADA'].map((st) => (
                           <button key={st} type="button" onClick={() => setAtaAtt(idx, { status: st })} className={`press px-2.5 py-1.5 text-[11px] font-semibold border ${a.status === st ? (st === 'PRESENTE' ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-400' : st === 'JUSTIFICADA' ? 'border-gold/50 bg-gold/15 text-gold' : 'border-rose-400/50 bg-rose-400/15 text-rose-400') : 'border-line text-muted hover:text-bone'}`}>
                             {st === 'PRESENTE' ? 'Presente' : st === 'FALTA' ? 'Falta' : 'Justificada'}
                           </button>
                         ))}
+                        <button type="button" onClick={() => removerParticipanteDaAta(idx)} className="press border border-danger/30 px-2.5 py-1.5 text-[11px] text-danger hover:bg-danger/10">Remover</button>
                       </div>
                     </div>
                     {a.status === 'JUSTIFICADA' && (

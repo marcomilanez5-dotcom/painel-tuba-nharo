@@ -117,11 +117,17 @@ export const CARGOS_DIRETORIA = [
   'Patrocínios',
 ]
 
+export const TIPOS_REUNIAO = [
+  { value: 'DIRETORIA', label: 'Reunião de Diretoria' },
+  { value: 'ASSEMBLEIA', label: 'Assembleia Geral da Atlética' },
+]
+
 function normalizarAta(row) {
   const attendance = Array.isArray(row?.meeting_attendance) ? row.meeting_attendance : (Array.isArray(row?.attendance) ? row.attendance : [])
   return {
     id: row.id,
     title: clean(row.title),
+    meeting_type: String(row.meeting_type || 'DIRETORIA').toUpperCase() === 'ASSEMBLEIA' ? 'ASSEMBLEIA' : 'DIRETORIA',
     meeting_date: row.meeting_date || '',
     meeting_time: row.meeting_time || '',
     location: clean(row.location),
@@ -129,14 +135,18 @@ function normalizarAta(row) {
     agenda: clean(row.agenda || row.pautas),
     decisions: clean(row.decisions || row.deliberacoes),
     created_at: row.created_at || null,
-    attendance: attendance.map((a) => ({
-      id: a.id,
-      meeting_id: a.meeting_id,
-      role: clean(a.role || a.cargo),
-      director_name: clean(a.director_name || a.name || a.nome),
-      status: String(a.status || 'PRESENTE').toUpperCase(),
-      justification: clean(a.justification || a.justificativa),
-    })),
+    attendance: attendance.map((a) => {
+      const participantName = clean(a.participant_name || a.director_name || a.name || a.nome)
+      const participantRole = clean(a.participant_role || a.role || a.cargo)
+      return {
+        id: a.id,
+        meeting_id: a.meeting_id,
+        participant_name: participantName || participantRole,
+        participant_role: participantRole || 'Membro',
+        status: ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.status || '').toUpperCase()) ? String(a.status).toUpperCase() : 'PRESENTE',
+        justification: clean(a.justification || a.justificativa),
+      }
+    }),
   }
 }
 
@@ -154,8 +164,10 @@ export async function listarAtas() {
 
 export async function salvarAta(payload) {
   garantir()
+  const meetingType = String(payload.meeting_type || 'DIRETORIA').toUpperCase() === 'ASSEMBLEIA' ? 'ASSEMBLEIA' : 'DIRETORIA'
   const body = {
     title: clean(payload.title),
+    meeting_type: meetingType,
     meeting_date: payload.meeting_date || null,
     meeting_time: payload.meeting_time || null,
     location: clean(payload.location) || null,
@@ -172,20 +184,24 @@ export async function salvarAta(payload) {
   const { data, error } = await q
   if (error) throw msgErro(error, 'Erro ao salvar ata.')
 
-  const attendanceRows = (payload.attendance || []).map((a) => ({
-    meeting_id: data.id,
-    role: clean(a.role),
-    director_name: clean(a.director_name) || clean(a.role),
-    status: ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.status || '').toUpperCase()) ? String(a.status).toUpperCase() : 'PRESENTE',
-    justification: clean(a.justification) || null,
-  }))
+  const attendanceRows = (payload.attendance || []).map((a) => {
+    const participantName = clean(a.participant_name || a.director_name || a.name)
+    const participantRole = clean(a.participant_role || a.role || 'Membro')
+    return {
+      meeting_id: data.id,
+      participant_name: participantName || participantRole,
+      participant_role: participantRole,
+      status: ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.status || '').toUpperCase()) ? String(a.status).toUpperCase() : 'PRESENTE',
+      justification: clean(a.justification) || null,
+    }
+  }).filter((a) => a.participant_name)
 
   const { error: delErr } = await supabase.from('meeting_attendance').delete().eq('meeting_id', data.id)
-  if (delErr) throw msgErro(delErr, 'Erro ao atualizar chamada da diretoria.')
+  if (delErr) throw msgErro(delErr, 'Erro ao atualizar chamada da reunião.')
 
   if (attendanceRows.length > 0) {
     const { error: insErr } = await supabase.from('meeting_attendance').insert(attendanceRows)
-    if (insErr) throw msgErro(insErr, 'Erro ao salvar chamada da diretoria.')
+    if (insErr) throw msgErro(insErr, 'Erro ao salvar chamada da reunião.')
   }
 
   const { data: full, error: fullErr } = await supabase
