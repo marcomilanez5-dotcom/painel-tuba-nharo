@@ -97,6 +97,8 @@ export async function listarAtletas() {
     ...a,
     discount_value: num(a.discount_value, 0),
     status: String(a.status ?? 'ATIVO').toUpperCase(),
+    selected_intermed: a.selected_intermed === true,
+    selected_jumed: a.selected_jumed === true,
     modalities: (a.sports_athlete_modalities ?? []).map((m) => ({
       id: m.id,
       modality_id: m.modality_id,
@@ -156,6 +158,21 @@ export async function salvarAtletaModalidades(athleteId, modalities) {
       if (error) throw msgErro(error, 'Erro ao vincular modalidade ao atleta.')
     }
   }
+}
+
+export async function atualizarConvocacaoAtleta(id, patch) {
+  garantir()
+  const body = {}
+  if ('selected_intermed' in patch) body.selected_intermed = !!patch.selected_intermed
+  if ('selected_jumed' in patch) body.selected_jumed = !!patch.selected_jumed
+  const { data, error } = await supabase
+    .from('sports_athletes')
+    .update(body)
+    .eq('id', id)
+    .select('id,selected_intermed,selected_jumed')
+    .single()
+  if (error) throw msgErro(error, 'Erro ao atualizar convocação.')
+  return data
 }
 
 export async function excluirAtleta(id) {

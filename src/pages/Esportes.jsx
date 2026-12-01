@@ -2,15 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Trophy, Users, Dumbbell, CalendarCheck, Plus, Pencil, Trash2, Search,
   X, Save, RefreshCw, Phone, MapPin, Clock, UserCheck, Percent, DollarSign, Calculator, Banknote,
+  BarChart3, Medal, Copy, Download, Printer,
 } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
 import { brl, numero } from '../lib/format'
 import {
   FASES, DISCOUNT_TYPES, COST_TYPES, calcularIntermed,
   listarModalidades, salvarModalidade, excluirModalidade,
-  listarAtletas, salvarAtleta, salvarAtletaModalidades, excluirAtleta,
+  listarAtletas, salvarAtleta, salvarAtletaModalidades, excluirAtleta, atualizarConvocacaoAtleta,
   listarSessoesTreino, criarSessaoTreino, excluirSessaoTreino,
-  listarPresencasSessao, upsertPresenca, listarTaxasPresencaPorModalidade,
+  listarPresencasSessao, upsertPresenca, listarTaxasPresencaPorModalidade, listarPresencasPorModalidade,
 } from '../lib/sportsApi'
 import { listarContas, listarCategorias, criarLancamento } from '../lib/financeApi'
 
@@ -18,6 +19,8 @@ const TABS = [
   { id: 'atletas', label: 'Atletas & Intermed', Icon: Users },
   { id: 'modalidades', label: 'Modalidades & Custos', Icon: Dumbbell },
   { id: 'presenca', label: 'Chamada & Presença', Icon: CalendarCheck },
+  { id: 'relatorio', label: 'Relatório de Frequência', Icon: BarChart3 },
+  { id: 'convocacao', label: 'Convocação & Elencos', Icon: Medal },
 ]
 
 const inputCls = 'field !pl-3 py-2 text-[13px]'
@@ -99,6 +102,12 @@ export default function Esportes() {
   const [taxas, setTaxas] = useState({ totalSessions: 0, rates: {} })
   const [loadingPresenca, setLoadingPresenca] = useState(false)
 
+  // relatório / convocação
+  const [relFiltroMod, setRelFiltroMod] = useState('')
+  const [relTaxas, setRelTaxas] = useState({}) // { [modalityId]: { totalSessions, rates } }
+  const [loadingRel, setLoadingRel] = useState(false)
+  const [convTipo, setConvTipo] = useState('INTERMED')
+
   const carregar = useCallback(async () => {
     setLoading(true)
     setErro('')
@@ -155,6 +164,17 @@ export default function Esportes() {
     if (!confirm(`Excluir atleta "${a.name}"?`)) return
     try { await excluirAtleta(a.id); push('Atleta excluído.'); await carregar() }
     catch (err) { push(err?.message || 'Erro ao excluir atleta.', 'erro') }
+  }
+
+  const toggleConvocacao = async (athlete, field) => {
+    const next = !athlete[field]
+    setAtletas((prev) => prev.map((a) => a.id === athlete.id ? { ...a, [field]: next } : a))
+    try {
+      await atualizarConvocacaoAtleta(athlete.id, { [field]: next })
+    } catch (err) {
+      setAtletas((prev) => prev.map((a) => a.id === athlete.id ? { ...a, [field]: !next } : a))
+      push(err?.message || 'Erro ao atualizar convocação.', 'erro')
+    }
   }
 
   const salvarModHandler = async (e) => {
@@ -247,6 +267,21 @@ export default function Esportes() {
 
   useEffect(() => { if (tab === 'presenca') carregarPresenca(modPresenca) }, [tab, modPresenca]) // eslint-disable-line
 
+  const carregarRelatorio = useCallback(async () => {
+    if (!modalidades.length) { setRelTaxas({}); return }
+    setLoadingRel(true)
+    try {
+      const entries = await Promise.all(modalidades.map(async (m) => [m.id, await listarTaxasPresencaPorModalidade(m.id)]))
+      setRelTaxas(Object.fromEntries(entries))
+    } catch (err) {
+      push(err?.message || 'Erro ao carregar relatório de frequência.', 'erro')
+    } finally {
+      setLoadingRel(false)
+    }
+  }, [modalidades, push])
+
+  useEffect(() => { if (tab === 'relatorio' || tab === 'convocacao') carregarRelatorio() }, [tab, carregarRelatorio])
+
   useEffect(() => {
     if (!sessaoSel) { setPresencas([]); return }
     listarPresencasSessao(sessaoSel).then(setPresencas).catch((e) => push(e?.message || 'Erro ao carregar presenças.', 'erro'))
@@ -301,6 +336,105 @@ export default function Esportes() {
 
   const setA = (k, v) => setEditAtleta((o) => ({ ...o, [k]: v }))
   const setM = (k, v) => setEditMod((o) => ({ ...o, [k]: v }))
+
+  const relatorioRows = useMemo(() => {
+    const rows = []
+    for (const a of atletas) {
+      for (const am of (a.modalities || [])) {
+        if (relFiltroMod && am.modality_id !== relFiltroMod) continue
+        const mod = modalidades.find((m) => m.id === am.modality_id)
+        const tx = relTaxas[am.modality_id]
+        const rate = tx?.rates?.[a.id]
+        const total = tx?.totalSessions ?? 0
+        const present = rate?.present ?? 0
+        const faltas = Math.max(0, total - present)
+        const pct = total ? (present / total) * 100 : 0
+        const classificacao = pct >= 80 ? 'Destaque Bolsa' : pct >= 60 ? 'Regular' : 'Alerta de Falta'
+        rows.push({
+          athleteId: a.id,
+          athleteName: a.name,
+          modalityId: am.modality_id,
+          modalityName: mod?.name || am.name || '—',
+          total,
+          present,
+          faltas,
+          pct,
+          classificacao,
+          selected_intermed: !!a.selected_intermed,
+          selected_jumed: !!a.selected_jumed,
+        })
+      }
+    }
+    return rows.sort((a, b) => b.pct - a.pct || a.athleteName.localeCompare(b.athleteName))
+  }, [atletas, modalidades, relFiltroMod, relTaxas])
+
+  const exportarRelatorioCSV = () => {
+    const header = ['Atleta', 'Modalidade', 'Treinos Totais', 'Presenças', 'Faltas', 'Taxa (%)', 'Classificação']
+    const lines = relatorioRows.map((r) => [r.athleteName, r.modalityName, r.total, r.present, r.faltas, r.pct.toFixed(1), r.classificacao])
+    const csv = [header, ...lines].map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n')
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `relatorio-frequencia-${hoje()}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const convocados = useMemo(() => {
+    const field = convTipo === 'JUMED' ? 'selected_jumed' : 'selected_intermed'
+    return atletas.filter((a) => a[field])
+  }, [atletas, convTipo])
+
+  const convocadosPorModalidade = useMemo(() => {
+    const groups = new Map()
+    for (const m of modalidades) groups.set(m.id, { modality: m, atletas: [] })
+    const semModalidade = { modality: { id: '_sem', name: 'Sem modalidade' }, atletas: [] }
+    for (const a of convocados) {
+      const mods = (a.modalities || [])
+      if (!mods.length) { semModalidade.atletas.push(a); continue }
+      for (const am of mods) {
+        if (!groups.has(am.modality_id)) groups.set(am.modality_id, { modality: { id: am.modality_id, name: am.name || 'Modalidade' }, atletas: [] })
+        groups.get(am.modality_id).atletas.push(a)
+      }
+    }
+    const arr = Array.from(groups.values()).filter((g) => g.atletas.length > 0)
+    if (semModalidade.atletas.length) arr.push(semModalidade)
+    return arr
+  }, [convocados, modalidades])
+
+  const copiarListaConvocados = async () => {
+    const titulo = convTipo === 'JUMED' ? '🏆 ELENCO JUMED' : '🏅 ELENCO INTERMED'
+    const linhas = [titulo, '']
+    for (const g of convocadosPorModalidade) {
+      linhas.push(`*${g.modality.name}*`)
+      g.atletas.forEach((a, i) => linhas.push(`${i + 1}. ${a.name}`))
+      linhas.push('')
+    }
+    linhas.push(`Total: ${convocados.length} atleta(s) convocado(s)`)
+    const text = linhas.join('\n').trim()
+    try {
+      await navigator.clipboard.writeText(text)
+      push('Lista de convocados copiada!')
+    } catch {
+      push('Não foi possível copiar a lista.', 'erro')
+    }
+  }
+
+  const imprimirSumula = () => {
+    const titulo = convTipo === 'JUMED' ? 'Elenco JUMED' : 'Elenco INTERMED'
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${titulo}</title>
+      <style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h1{margin:0 0 4px;font-size:22px}p{color:#555;margin:0 0 16px}h2{font-size:15px;margin:18px 0 8px;border-bottom:1px solid #ccc;padding-bottom:4px}ol{margin:0 0 8px 20px;padding:0}li{padding:2px 0}</style>
+      </head><body><h1>${titulo} - AAAMCTN</h1><p>Gerado em ${new Date().toLocaleString('pt-BR')} · ${convocados.length} atleta(s)</p>
+      ${convocadosPorModalidade.map((g) => `<h2>${g.modality.name} (${g.atletas.length})</h2><ol>${g.atletas.map((a) => `<li>${a.name}</li>`).join('')}</ol>`).join('')}
+      </body></html>`
+    const w = window.open('', '_blank')
+    if (!w) return push('Permita pop-ups para imprimir a súmula.', 'erro')
+    w.document.write(html)
+    w.document.close()
+    w.focus()
+    w.print()
+  }
 
   return (
     <div className="space-y-5">
@@ -373,13 +507,27 @@ export default function Esportes() {
                         return (
                           <tr key={a.id} className="border-b border-line/30 last:border-0">
                             <td className="py-2.5 pr-3">
-                              <div className="flex items-center gap-2">
-                                <p className="font-medium text-bone">{a.name}</p>
-                                {a.status && a.status !== 'ATIVO' && (
-                                  <span className={`border px-1.5 py-0.5 text-[10px] font-semibold ${a.status === 'LESIONADO' ? 'border-amber-400/35 text-amber-300' : 'border-rose-400/35 text-rose-300'}`}>{a.status}</span>
-                                )}
+                              <div className="flex items-start gap-3">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-medium text-bone">{a.name}</p>
+                                    {a.status && a.status !== 'ATIVO' && (
+                                      <span className={`border px-1.5 py-0.5 text-[10px] font-semibold ${a.status === 'LESIONADO' ? 'border-amber-400/35 text-amber-300' : 'border-rose-400/35 text-rose-300'}`}>{a.status}</span>
+                                    )}
+                                  </div>
+                                  {a.phone && <p className="text-[11px] text-muted">{a.phone}</p>}
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2 ml-auto">
+                                  <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#38b6ff] cursor-pointer select-none">
+                                    <input type="checkbox" checked={!!a.selected_intermed} onChange={() => toggleConvocacao(a, 'selected_intermed')} className="accent-[#38b6ff]" />
+                                    INTERMED
+                                  </label>
+                                  <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#ffb700] cursor-pointer select-none">
+                                    <input type="checkbox" checked={!!a.selected_jumed} onChange={() => toggleConvocacao(a, 'selected_jumed')} className="accent-[#ffb700]" />
+                                    JUMED
+                                  </label>
+                                </div>
                               </div>
-                              {a.phone && <p className="text-[11px] text-muted">{a.phone}</p>}
                             </td>
                             <td className="py-2.5 pr-3 text-muted">{a.phase || '—'}</td>
                             <td className="py-2.5 pr-3">
@@ -507,8 +655,20 @@ export default function Esportes() {
                           const rate = taxas.rates[a.id]?.rate ?? 0
                           return (
                             <div key={a.id} className="flex flex-col gap-2 border border-line/50 bg-ink/20 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                              <div>
-                                <p className="text-[13px] font-medium text-bone">{a.name} {a.modalities?.find((m) => m.modality_id === modPresenca)?.is_captain ? <span className="text-gold text-[11px]">(Capitão)</span> : null}</p>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                  <p className="text-[13px] font-medium text-bone">{a.name} {a.modalities?.find((m) => m.modality_id === modPresenca)?.is_captain ? <span className="text-gold text-[11px]">(Capitão)</span> : null}</p>
+                                  <div className="flex items-center gap-2">
+                                    <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#38b6ff] cursor-pointer select-none">
+                                      <input type="checkbox" checked={!!a.selected_intermed} onChange={() => toggleConvocacao(a, 'selected_intermed')} className="accent-[#38b6ff]" />
+                                      INTERMED
+                                    </label>
+                                    <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#ffb700] cursor-pointer select-none">
+                                      <input type="checkbox" checked={!!a.selected_jumed} onChange={() => toggleConvocacao(a, 'selected_jumed')} className="accent-[#ffb700]" />
+                                      JUMED
+                                    </label>
+                                  </div>
+                                </div>
                                 <p className="text-[11px] text-muted">Presença: <span className={rate >= 75 ? 'text-emerald-400' : rate >= 50 ? 'text-gold' : 'text-rose-400'}>{rate.toFixed(0)}%</span></p>
                               </div>
                               <div className="flex gap-2">
@@ -521,6 +681,123 @@ export default function Esportes() {
                       </div>
                     )}
                   </section>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'relatorio' && (
+            <div className="space-y-4">
+              <section className="panel p-4 sm:p-5">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                  <div className="flex flex-1 flex-col gap-2 sm:flex-row">
+                    <Campo label="Filtrar por modalidade" className="sm:w-64">
+                      <select value={relFiltroMod} onChange={(e) => setRelFiltroMod(e.target.value)} className={inputCls}>
+                        <option value="">Todas modalidades</option>
+                        {modalidades.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select>
+                    </Campo>
+                  </div>
+                  <button type="button" onClick={exportarRelatorioCSV} className="press border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-2"><Download size={14} /> Exportar Relatório CSV</button>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+                  <span className="border border-emerald-400/35 bg-emerald-400/10 px-2 py-1 text-emerald-400">≥ 80% Destaque Bolsa</span>
+                  <span className="border border-gold/35 bg-gold/10 px-2 py-1 text-gold">60–79% Regular</span>
+                  <span className="border border-rose-400/35 bg-rose-400/10 px-2 py-1 text-rose-400">&lt; 60% Alerta de Falta</span>
+                </div>
+              </section>
+
+              <section className="panel p-4 sm:p-5">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[920px] text-left text-[12px]">
+                    <thead><tr className="border-b border-line/70 text-muted">
+                      <th className="py-2 pr-3">Atleta</th><th className="py-2 pr-3">Modalidade</th><th className="py-2 pr-3">Treinos Totais</th><th className="py-2 pr-3">Presenças</th><th className="py-2 pr-3">Faltas</th><th className="py-2 pr-3">Taxa de Presença</th><th className="py-2 pr-3">Classificação</th>
+                    </tr></thead>
+                    <tbody>
+                      {loadingRel ? (
+                        <tr><td colSpan={7} className="py-6 text-center text-muted">Carregando relatório...</td></tr>
+                      ) : relatorioRows.length === 0 ? (
+                        <tr><td colSpan={7} className="py-6 text-center text-muted">Nenhum dado de frequência encontrado.</td></tr>
+                      ) : relatorioRows.map((r) => (
+                        <tr key={`${r.athleteId}-${r.modalityId}`} className="border-b border-line/30 last:border-0">
+                          <td className="py-2.5 pr-3">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="font-medium text-bone">{r.athleteName}</span>
+                              <div className="flex items-center gap-2">
+                                <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#38b6ff] cursor-pointer select-none">
+                                  <input type="checkbox" checked={!!r.selected_intermed} onChange={() => toggleConvocacao({ id: r.athleteId, selected_intermed: r.selected_intermed }, 'selected_intermed')} className="accent-[#38b6ff]" />
+                                  INTERMED
+                                </label>
+                                <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#ffb700] cursor-pointer select-none">
+                                  <input type="checkbox" checked={!!r.selected_jumed} onChange={() => toggleConvocacao({ id: r.athleteId, selected_jumed: r.selected_jumed }, 'selected_jumed')} className="accent-[#ffb700]" />
+                                  JUMED
+                                </label>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3 text-muted">{r.modalityName}</td>
+                          <td className="py-2.5 pr-3 tnum text-bone">{r.total}</td>
+                          <td className="py-2.5 pr-3"><span className="inline-flex border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-400 tnum">{r.present}</span></td>
+                          <td className="py-2.5 pr-3"><span className="inline-flex border border-rose-400/35 bg-rose-400/10 px-2 py-0.5 text-[11px] font-semibold text-rose-400 tnum">{r.faltas}</span></td>
+                          <td className="py-2.5 pr-3">
+                            <div className="flex items-center gap-2 min-w-[160px]">
+                              <div className="h-2 flex-1 bg-line/60 overflow-hidden"><div className={`h-full ${r.pct >= 80 ? 'bg-emerald-400' : r.pct >= 60 ? 'bg-gold' : 'bg-rose-400'}`} style={{ width: `${Math.max(0, Math.min(100, r.pct))}%` }} /></div>
+                              <span className="text-[11px] font-semibold tnum text-bone w-12 text-right">{r.pct.toFixed(0)}%</span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <span className={`inline-flex border px-2 py-0.5 text-[10px] font-semibold ${r.classificacao === 'Destaque Bolsa' ? 'border-emerald-400/35 text-emerald-400 bg-emerald-400/10' : r.classificacao === 'Regular' ? 'border-gold/35 text-gold bg-gold/10' : 'border-rose-400/35 text-rose-400 bg-rose-400/10'}`}>{r.classificacao}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {tab === 'convocacao' && (
+            <div className="space-y-4">
+              <section className="panel p-4 sm:p-5">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setConvTipo('INTERMED')} className={`press px-4 py-2.5 text-[12px] font-bold border inline-flex items-center gap-2 ${convTipo === 'INTERMED' ? 'border-[#38b6ff]/60 bg-[#38b6ff]/12 text-[#38b6ff]' : 'border-line text-muted hover:text-bone'}`}>🏅 Elenco INTERMED</button>
+                    <button type="button" onClick={() => setConvTipo('JUMED')} className={`press px-4 py-2.5 text-[12px] font-bold border inline-flex items-center gap-2 ${convTipo === 'JUMED' ? 'border-[#ffb700]/60 bg-[#ffb700]/12 text-[#ffb700]' : 'border-line text-muted hover:text-bone'}`}>🏆 Elenco JUMED</button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={copiarListaConvocados} className="press border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-2"><Copy size={14} /> Copiar Lista de Convocados</button>
+                    <button type="button" onClick={imprimirSumula} className="press border border-line px-3 py-2 text-[12px] font-semibold text-muted hover:text-bone inline-flex items-center gap-2"><Printer size={14} /> Exportar PDF / Imprimir Súmula</button>
+                  </div>
+                </div>
+                <p className="mt-3 text-[12px] text-muted">
+                  <span className={`font-bold ${convTipo === 'JUMED' ? 'text-[#ffb700]' : 'text-[#38b6ff]'}`}>{convocados.length}</span> atleta(s) convocado(s) para {convTipo === 'JUMED' ? 'JUMED' : 'INTERMED'}.
+                </p>
+              </section>
+
+              {convocadosPorModalidade.length === 0 ? (
+                <section className="panel p-6 text-center text-[13px] text-muted">Nenhum atleta convocado para {convTipo === 'JUMED' ? 'JUMED' : 'INTERMED'}. Marque as caixinhas na lista de atletas ou na chamada.</section>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {convocadosPorModalidade.map((g) => (
+                    <section key={g.modality.id} className="panel p-4 sm:p-5">
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <h3 className="text-[14px] font-bold text-bone">{g.modality.name}</h3>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 border ${convTipo === 'JUMED' ? 'border-[#ffb700]/35 text-[#ffb700] bg-[#ffb700]/10' : 'border-[#38b6ff]/35 text-[#38b6ff] bg-[#38b6ff]/10'}`}>{g.atletas.length}</span>
+                      </div>
+                      <ul className="space-y-1.5">
+                        {g.atletas.map((a, idx) => (
+                          <li key={`${g.modality.id}-${a.id}`} className="flex items-center justify-between gap-2 border border-line/40 bg-ink/20 px-3 py-2 text-[12px]">
+                            <span className="text-bone"><span className="text-muted mr-2">{idx + 1}.</span>{a.name}</span>
+                            <label className={`inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer select-none ${convTipo === 'JUMED' ? 'text-[#ffb700]' : 'text-[#38b6ff]'}`}>
+                              <input type="checkbox" checked={!!a[convTipo === 'JUMED' ? 'selected_jumed' : 'selected_intermed']} onChange={() => toggleConvocacao(a, convTipo === 'JUMED' ? 'selected_jumed' : 'selected_intermed')} className={convTipo === 'JUMED' ? 'accent-[#ffb700]' : 'accent-[#38b6ff]'} />
+                              {convTipo}
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
                 </div>
               )}
             </div>
