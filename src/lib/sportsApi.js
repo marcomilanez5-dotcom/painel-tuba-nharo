@@ -90,19 +90,19 @@ export async function listarAtletas() {
   garantir()
   const { data, error } = await supabase
     .from('sports_athletes')
-    .select('*, sports_athlete_modalities(id, modality_id, is_captain, sports_modalities(id,name))')
+    .select('*, sports_athlete_modalities(id, modality_id, is_captain, selected_intermed, selected_jumed, sports_modalities(id,name))')
     .order('name', { ascending: true })
   if (error) throw msgErro(error, 'Erro ao carregar atletas.')
   return (data ?? []).map((a) => ({
     ...a,
     discount_value: num(a.discount_value, 0),
     status: String(a.status ?? 'ATIVO').toUpperCase(),
-    selected_intermed: a.selected_intermed === true,
-    selected_jumed: a.selected_jumed === true,
     modalities: (a.sports_athlete_modalities ?? []).map((m) => ({
       id: m.id,
       modality_id: m.modality_id,
       is_captain: !!m.is_captain,
+      selected_intermed: m.selected_intermed === true,
+      selected_jumed: m.selected_jumed === true,
       name: m.sports_modalities?.name || '',
     })),
   }))
@@ -160,18 +160,56 @@ export async function salvarAtletaModalidades(athleteId, modalities) {
   }
 }
 
-export async function atualizarConvocacaoAtleta(id, patch) {
+export async function atualizarConvocacaoModalidade(linkId, patch) {
   garantir()
   const body = {}
   if ('selected_intermed' in patch) body.selected_intermed = !!patch.selected_intermed
   if ('selected_jumed' in patch) body.selected_jumed = !!patch.selected_jumed
   const { data, error } = await supabase
-    .from('sports_athletes')
+    .from('sports_athlete_modalities')
     .update(body)
-    .eq('id', id)
-    .select('id,selected_intermed,selected_jumed')
+    .eq('id', linkId)
+    .select('id,athlete_id,modality_id,selected_intermed,selected_jumed,is_captain')
     .single()
   if (error) throw msgErro(error, 'Erro ao atualizar convocação.')
+  return data
+}
+
+export async function convocarAtletaModalidade({ athlete_id, modality_id, tipo }) {
+  garantir()
+  const field = tipo === 'JUMED' ? 'selected_jumed' : 'selected_intermed'
+  const { data: existing, error: eErr } = await supabase
+    .from('sports_athlete_modalities')
+    .select('id,athlete_id,modality_id,is_captain,selected_intermed,selected_jumed')
+    .eq('athlete_id', athlete_id)
+    .eq('modality_id', modality_id)
+    .maybeSingle()
+  if (eErr) throw msgErro(eErr, 'Erro ao verificar vínculo do atleta.')
+
+  if (existing?.id) {
+    const { data, error } = await supabase
+      .from('sports_athlete_modalities')
+      .update({ [field]: true })
+      .eq('id', existing.id)
+      .select('id,athlete_id,modality_id,is_captain,selected_intermed,selected_jumed')
+      .single()
+    if (error) throw msgErro(error, 'Erro ao convocar atleta.')
+    return data
+  }
+
+  const payload = {
+    athlete_id,
+    modality_id,
+    is_captain: false,
+    selected_intermed: field === 'selected_intermed',
+    selected_jumed: field === 'selected_jumed',
+  }
+  const { data, error } = await supabase
+    .from('sports_athlete_modalities')
+    .insert(payload)
+    .select('id,athlete_id,modality_id,is_captain,selected_intermed,selected_jumed')
+    .single()
+  if (error) throw msgErro(error, 'Erro ao convocar atleta.')
   return data
 }
 

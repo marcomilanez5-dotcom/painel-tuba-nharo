@@ -9,7 +9,7 @@ import { brl, numero } from '../lib/format'
 import {
   FASES, DISCOUNT_TYPES, COST_TYPES, calcularIntermed,
   listarModalidades, salvarModalidade, excluirModalidade,
-  listarAtletas, salvarAtleta, salvarAtletaModalidades, excluirAtleta, atualizarConvocacaoAtleta,
+  listarAtletas, salvarAtleta, salvarAtletaModalidades, excluirAtleta, atualizarConvocacaoModalidade, convocarAtletaModalidade,
   listarSessoesTreino, criarSessaoTreino, excluirSessaoTreino,
   listarPresencasSessao, upsertPresenca, listarTaxasPresencaPorModalidade, listarPresencasPorModalidade,
 } from '../lib/sportsApi'
@@ -107,6 +107,12 @@ export default function Esportes() {
   const [relTaxas, setRelTaxas] = useState({}) // { [modalityId]: { totalSessions, rates } }
   const [loadingRel, setLoadingRel] = useState(false)
   const [convTipo, setConvTipo] = useState('INTERMED')
+  const [convMod, setConvMod] = useState('')
+  const [convModalOpen, setConvModalOpen] = useState(false)
+  const [convBusca, setConvBusca] = useState('')
+  const [convSaving, setConvSaving] = useState(false)
+  const [convNovoOpen, setConvNovoOpen] = useState(false)
+  const [convNovo, setConvNovo] = useState({ name: '', phase: '', phone: '' })
 
   const carregar = useCallback(async () => {
     setLoading(true)
@@ -166,13 +172,19 @@ export default function Esportes() {
     catch (err) { push(err?.message || 'Erro ao excluir atleta.', 'erro') }
   }
 
-  const toggleConvocacao = async (athlete, field) => {
-    const next = !athlete[field]
-    setAtletas((prev) => prev.map((a) => a.id === athlete.id ? { ...a, [field]: next } : a))
+  const toggleConvocacao = async (athleteId, linkId, field, currentValue) => {
+    const next = !currentValue
+    setAtletas((prev) => prev.map((a) => a.id !== athleteId ? a : {
+      ...a,
+      modalities: (a.modalities || []).map((m) => m.id === linkId ? { ...m, [field]: next } : m),
+    }))
     try {
-      await atualizarConvocacaoAtleta(athlete.id, { [field]: next })
+      await atualizarConvocacaoModalidade(linkId, { [field]: next })
     } catch (err) {
-      setAtletas((prev) => prev.map((a) => a.id === athlete.id ? { ...a, [field]: !next } : a))
+      setAtletas((prev) => prev.map((a) => a.id !== athleteId ? a : {
+        ...a,
+        modalities: (a.modalities || []).map((m) => m.id === linkId ? { ...m, [field]: !next } : m),
+      }))
       push(err?.message || 'Erro ao atualizar convocação.', 'erro')
     }
   }
@@ -281,6 +293,7 @@ export default function Esportes() {
   }, [modalidades, push])
 
   useEffect(() => { if (tab === 'relatorio' || tab === 'convocacao') carregarRelatorio() }, [tab, carregarRelatorio])
+  useEffect(() => { if (!convMod && modalidades.length) setConvMod(modalidades[0].id) }, [convMod, modalidades])
 
   useEffect(() => {
     if (!sessaoSel) { setPresencas([]); return }
@@ -355,13 +368,14 @@ export default function Esportes() {
           athleteName: a.name,
           modalityId: am.modality_id,
           modalityName: mod?.name || am.name || '—',
+          linkId: am.id,
           total,
           present,
           faltas,
           pct,
           classificacao,
-          selected_intermed: !!a.selected_intermed,
-          selected_jumed: !!a.selected_jumed,
+          selected_intermed: !!am.selected_intermed,
+          selected_jumed: !!am.selected_jumed,
         })
       }
     }
@@ -381,59 +395,98 @@ export default function Esportes() {
     URL.revokeObjectURL(url)
   }
 
-  const convocados = useMemo(() => {
-    const field = convTipo === 'JUMED' ? 'selected_jumed' : 'selected_intermed'
-    return atletas.filter((a) => a[field])
-  }, [atletas, convTipo])
+  const convField = convTipo === 'JUMED' ? 'selected_jumed' : 'selected_intermed'
+  const convModObj = modalidades.find((m) => m.id === convMod) || null
 
-  const convocadosPorModalidade = useMemo(() => {
-    const groups = new Map()
-    for (const m of modalidades) groups.set(m.id, { modality: m, atletas: [] })
-    const semModalidade = { modality: { id: '_sem', name: 'Sem modalidade' }, atletas: [] }
-    for (const a of convocados) {
-      const mods = (a.modalities || [])
-      if (!mods.length) { semModalidade.atletas.push(a); continue }
-      for (const am of mods) {
-        if (!groups.has(am.modality_id)) groups.set(am.modality_id, { modality: { id: am.modality_id, name: am.name || 'Modalidade' }, atletas: [] })
-        groups.get(am.modality_id).atletas.push(a)
-      }
-    }
-    const arr = Array.from(groups.values()).filter((g) => g.atletas.length > 0)
-    if (semModalidade.atletas.length) arr.push(semModalidade)
-    return arr
-  }, [convocados, modalidades])
+  const convocadosModalidade = useMemo(() => {
+    if (!convMod) return []
+    return atletas
+      .map((a) => ({ athlete: a, link: (a.modalities || []).find((m) => m.modality_id === convMod) }))
+      .filter((x) => x.link?.[convField])
+      .sort((a, b) => (b.link?.is_captain ? 1 : 0) - (a.link?.is_captain ? 1 : 0) || a.athlete.name.localeCompare(b.athlete.name))
+  }, [atletas, convMod, convField])
 
-  const copiarListaConvocados = async () => {
-    const titulo = convTipo === 'JUMED' ? '🏆 ELENCO JUMED' : '🏅 ELENCO INTERMED'
-    const linhas = [titulo, '']
-    for (const g of convocadosPorModalidade) {
-      linhas.push(`*${g.modality.name}*`)
-      g.atletas.forEach((a, i) => linhas.push(`${i + 1}. ${a.name}`))
-      linhas.push('')
-    }
-    linhas.push(`Total: ${convocados.length} atleta(s) convocado(s)`)
-    const text = linhas.join('\n').trim()
+  const convCandidatos = useMemo(() => {
+    const b = convBusca.trim().toLowerCase()
+    return atletas.filter((a) => {
+      const link = (a.modalities || []).find((m) => m.modality_id === convMod)
+      if (link?.[convField]) return false
+      if (!b) return true
+      return `${a.name} ${a.phase || ''} ${a.phone || ''}`.toLowerCase().includes(b)
+    })
+  }, [atletas, convBusca, convMod, convField])
+
+  const adicionarConvocado = async (athlete) => {
+    if (!convMod) return
+    setConvSaving(true)
     try {
-      await navigator.clipboard.writeText(text)
-      push('Lista de convocados copiada!')
-    } catch {
-      push('Não foi possível copiar a lista.', 'erro')
+      const saved = await convocarAtletaModalidade({ athlete_id: athlete.id, modality_id: convMod, tipo: convTipo })
+      setAtletas((prev) => prev.map((a) => {
+        if (a.id !== athlete.id) return a
+        const mods = a.modalities || []
+        const idx = mods.findIndex((m) => m.modality_id === convMod)
+        if (idx >= 0) {
+          const nextMods = [...mods]
+          nextMods[idx] = { ...nextMods[idx], ...saved }
+          return { ...a, modalities: nextMods }
+        }
+        return { ...a, modalities: [...mods, { id: saved.id, modality_id: convMod, is_captain: !!saved.is_captain, selected_intermed: !!saved.selected_intermed, selected_jumed: !!saved.selected_jumed, name: convModObj?.name || '' }] }
+      }))
+      push(`${athlete.name} convocado para ${convTipo}.`)
+    } catch (err) {
+      push(err?.message || 'Erro ao convocar atleta.', 'erro')
+    } finally {
+      setConvSaving(false)
     }
   }
 
-  const imprimirSumula = () => {
-    const titulo = convTipo === 'JUMED' ? 'Elenco JUMED' : 'Elenco INTERMED'
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${titulo}</title>
-      <style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h1{margin:0 0 4px;font-size:22px}p{color:#555;margin:0 0 16px}h2{font-size:15px;margin:18px 0 8px;border-bottom:1px solid #ccc;padding-bottom:4px}ol{margin:0 0 8px 20px;padding:0}li{padding:2px 0}</style>
-      </head><body><h1>${titulo} - AAAMCTN</h1><p>Gerado em ${new Date().toLocaleString('pt-BR')} · ${convocados.length} atleta(s)</p>
-      ${convocadosPorModalidade.map((g) => `<h2>${g.modality.name} (${g.atletas.length})</h2><ol>${g.atletas.map((a) => `<li>${a.name}</li>`).join('')}</ol>`).join('')}
-      </body></html>`
-    const w = window.open('', '_blank')
-    if (!w) return push('Permita pop-ups para imprimir a súmula.', 'erro')
-    w.document.write(html)
-    w.document.close()
-    w.focus()
-    w.print()
+  const removerConvocado = async (athleteId, link) => {
+    if (!link?.id) return
+    await toggleConvocacao(athleteId, link.id, convField, true)
+  }
+
+  const copiarSumulaWhatsApp = async () => {
+    const titulo = convTipo === 'JUMED' ? `🏆 SÚMULA JUMED - ${convModObj?.name || ''}` : `🏅 SÚMULA INTERMED - ${convModObj?.name || ''}`
+    const linhas = [titulo.trim(), '']
+    convocadosModalidade.forEach((x, i) => {
+      const cap = x.link?.is_captain ? ' (C)' : ''
+      linhas.push(`${i + 1}. ${x.athlete.name}${cap}`)
+    })
+    linhas.push('')
+    linhas.push(`Total: ${convocadosModalidade.length} atleta(s) convocado(s)`)
+    try {
+      await navigator.clipboard.writeText(linhas.join('\n').trim())
+      push('Súmula copiada para WhatsApp!')
+    } catch {
+      push('Não foi possível copiar a súmula.', 'erro')
+    }
+  }
+
+  const criarEConvocarAtleta = async (e) => {
+    e.preventDefault()
+    if (!convMod) return
+    const name = String(convNovo.name || '').trim()
+    if (!name) { push('Informe o nome do atleta.', 'erro'); return }
+    setConvSaving(true)
+    try {
+      const payload = { ...emptyAthlete(), name, phase: convNovo.phase || '', phone: convNovo.phone || '', status: 'ATIVO' }
+      const savedAthlete = await salvarAtleta(payload)
+      const link = await convocarAtletaModalidade({ athlete_id: savedAthlete.id, modality_id: convMod, tipo: convTipo })
+      const newAthlete = {
+        ...savedAthlete,
+        discount_value: Number(savedAthlete.discount_value ?? 0),
+        status: String(savedAthlete.status ?? 'ATIVO').toUpperCase(),
+        modalities: [{ id: link.id, modality_id: convMod, is_captain: !!link.is_captain, selected_intermed: !!link.selected_intermed, selected_jumed: !!link.selected_jumed, name: convModObj?.name || '' }],
+      }
+      setAtletas((prev) => [...prev, newAthlete].sort((a, b) => a.name.localeCompare(b.name)))
+      setConvNovo({ name: '', phase: '', phone: '' })
+      setConvNovoOpen(false)
+      push(`${name} cadastrado e convocado para ${convTipo}.`)
+    } catch (err) {
+      push(err?.message || 'Erro ao cadastrar e convocar atleta.', 'erro')
+    } finally {
+      setConvSaving(false)
+    }
   }
 
   return (
@@ -507,35 +560,33 @@ export default function Esportes() {
                         return (
                           <tr key={a.id} className="border-b border-line/30 last:border-0">
                             <td className="py-2.5 pr-3">
-                              <div className="flex items-start gap-3">
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <p className="font-medium text-bone">{a.name}</p>
-                                    {a.status && a.status !== 'ATIVO' && (
-                                      <span className={`border px-1.5 py-0.5 text-[10px] font-semibold ${a.status === 'LESIONADO' ? 'border-amber-400/35 text-amber-300' : 'border-rose-400/35 text-rose-300'}`}>{a.status}</span>
-                                    )}
-                                  </div>
-                                  {a.phone && <p className="text-[11px] text-muted">{a.phone}</p>}
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className="font-medium text-bone">{a.name}</p>
+                                  {a.status && a.status !== 'ATIVO' && (
+                                    <span className={`border px-1.5 py-0.5 text-[10px] font-semibold ${a.status === 'LESIONADO' ? 'border-amber-400/35 text-amber-300' : 'border-rose-400/35 text-rose-300'}`}>{a.status}</span>
+                                  )}
                                 </div>
-                                <div className="flex shrink-0 items-center gap-2 ml-auto">
-                                  <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#38b6ff] cursor-pointer select-none">
-                                    <input type="checkbox" checked={!!a.selected_intermed} onChange={() => toggleConvocacao(a, 'selected_intermed')} className="accent-[#38b6ff]" />
-                                    INTERMED
-                                  </label>
-                                  <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#ffb700] cursor-pointer select-none">
-                                    <input type="checkbox" checked={!!a.selected_jumed} onChange={() => toggleConvocacao(a, 'selected_jumed')} className="accent-[#ffb700]" />
-                                    JUMED
-                                  </label>
-                                </div>
+                                {a.phone && <p className="text-[11px] text-muted">{a.phone}</p>}
                               </div>
                             </td>
                             <td className="py-2.5 pr-3 text-muted">{a.phase || '—'}</td>
                             <td className="py-2.5 pr-3">
-                              <div className="flex flex-wrap gap-1">
-                                {(a.modalities || []).map((m) => (
-                                  <span key={m.modality_id} className={`border px-1.5 py-0.5 text-[10px] ${m.is_captain ? 'border-gold/40 text-gold' : 'border-line/70 text-muted'}`}>
-                                    {m.name}{m.is_captain ? ' (C)' : ''}
-                                  </span>
+                              <div className="flex flex-col gap-1.5">
+                                {(a.modalities || []).length === 0 ? <span className="text-muted">—</span> : (a.modalities || []).map((m) => (
+                                  <div key={m.id || m.modality_id} className="flex flex-wrap items-center gap-2">
+                                    <span className={`border px-1.5 py-0.5 text-[10px] ${m.is_captain ? 'border-gold/40 text-gold' : 'border-line/70 text-muted'}`}>
+                                      {m.name}{m.is_captain ? ' (C)' : ''}
+                                    </span>
+                                    <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#38b6ff] cursor-pointer select-none">
+                                      <input type="checkbox" checked={!!m.selected_intermed} onChange={() => toggleConvocacao(a.id, m.id, 'selected_intermed', m.selected_intermed)} className="accent-[#38b6ff]" />
+                                      INTERMED
+                                    </label>
+                                    <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#ffb700] cursor-pointer select-none">
+                                      <input type="checkbox" checked={!!m.selected_jumed} onChange={() => toggleConvocacao(a.id, m.id, 'selected_jumed', m.selected_jumed)} className="accent-[#ffb700]" />
+                                      JUMED
+                                    </label>
+                                  </div>
                                 ))}
                               </div>
                             </td>
@@ -653,21 +704,24 @@ export default function Esportes() {
                         {atletasDaModalidade.map((a) => {
                           const st = statusPresenca(a.id)
                           const rate = taxas.rates[a.id]?.rate ?? 0
+                          const link = (a.modalities || []).find((m) => m.modality_id === modPresenca)
                           return (
                             <div key={a.id} className="flex flex-col gap-2 border border-line/50 bg-ink/20 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                  <p className="text-[13px] font-medium text-bone">{a.name} {a.modalities?.find((m) => m.modality_id === modPresenca)?.is_captain ? <span className="text-gold text-[11px]">(Capitão)</span> : null}</p>
-                                  <div className="flex items-center gap-2">
-                                    <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#38b6ff] cursor-pointer select-none">
-                                      <input type="checkbox" checked={!!a.selected_intermed} onChange={() => toggleConvocacao(a, 'selected_intermed')} className="accent-[#38b6ff]" />
-                                      INTERMED
-                                    </label>
-                                    <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#ffb700] cursor-pointer select-none">
-                                      <input type="checkbox" checked={!!a.selected_jumed} onChange={() => toggleConvocacao(a, 'selected_jumed')} className="accent-[#ffb700]" />
-                                      JUMED
-                                    </label>
-                                  </div>
+                                  <p className="text-[13px] font-medium text-bone">{a.name} {link?.is_captain ? <span className="text-gold text-[11px]">(Capitão)</span> : null}</p>
+                                  {link && (
+                                    <div className="flex items-center gap-2">
+                                      <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#38b6ff] cursor-pointer select-none">
+                                        <input type="checkbox" checked={!!link.selected_intermed} onChange={() => toggleConvocacao(a.id, link.id, 'selected_intermed', link.selected_intermed)} className="accent-[#38b6ff]" />
+                                        INTERMED
+                                      </label>
+                                      <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#ffb700] cursor-pointer select-none">
+                                        <input type="checkbox" checked={!!link.selected_jumed} onChange={() => toggleConvocacao(a.id, link.id, 'selected_jumed', link.selected_jumed)} className="accent-[#ffb700]" />
+                                        JUMED
+                                      </label>
+                                    </div>
+                                  )}
                                 </div>
                                 <p className="text-[11px] text-muted">Presença: <span className={rate >= 75 ? 'text-emerald-400' : rate >= 50 ? 'text-gold' : 'text-rose-400'}>{rate.toFixed(0)}%</span></p>
                               </div>
@@ -725,11 +779,11 @@ export default function Esportes() {
                               <span className="font-medium text-bone">{r.athleteName}</span>
                               <div className="flex items-center gap-2">
                                 <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#38b6ff] cursor-pointer select-none">
-                                  <input type="checkbox" checked={!!r.selected_intermed} onChange={() => toggleConvocacao({ id: r.athleteId, selected_intermed: r.selected_intermed }, 'selected_intermed')} className="accent-[#38b6ff]" />
+                                  <input type="checkbox" checked={!!r.selected_intermed} onChange={() => toggleConvocacao(r.athleteId, r.linkId, 'selected_intermed', r.selected_intermed)} className="accent-[#38b6ff]" />
                                   INTERMED
                                 </label>
                                 <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#ffb700] cursor-pointer select-none">
-                                  <input type="checkbox" checked={!!r.selected_jumed} onChange={() => toggleConvocacao({ id: r.athleteId, selected_jumed: r.selected_jumed }, 'selected_jumed')} className="accent-[#ffb700]" />
+                                  <input type="checkbox" checked={!!r.selected_jumed} onChange={() => toggleConvocacao(r.athleteId, r.linkId, 'selected_jumed', r.selected_jumed)} className="accent-[#ffb700]" />
                                   JUMED
                                 </label>
                               </div>
@@ -760,45 +814,63 @@ export default function Esportes() {
           {tab === 'convocacao' && (
             <div className="space-y-4">
               <section className="panel p-4 sm:p-5">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => setConvTipo('INTERMED')} className={`press px-4 py-2.5 text-[12px] font-bold border inline-flex items-center gap-2 ${convTipo === 'INTERMED' ? 'border-[#38b6ff]/60 bg-[#38b6ff]/12 text-[#38b6ff]' : 'border-line text-muted hover:text-bone'}`}>🏅 Elenco INTERMED</button>
-                    <button type="button" onClick={() => setConvTipo('JUMED')} className={`press px-4 py-2.5 text-[12px] font-bold border inline-flex items-center gap-2 ${convTipo === 'JUMED' ? 'border-[#ffb700]/60 bg-[#ffb700]/12 text-[#ffb700]' : 'border-line text-muted hover:text-bone'}`}>🏆 Elenco JUMED</button>
+                    <button type="button" onClick={() => setConvTipo('INTERMED')} className={`press px-4 py-2.5 text-[12px] font-bold border inline-flex items-center gap-2 ${convTipo === 'INTERMED' ? 'border-[#38b6ff]/60 bg-[#38b6ff]/12 text-[#38b6ff]' : 'border-line text-muted hover:text-bone'}`}>🏅 INTERMED</button>
+                    <button type="button" onClick={() => setConvTipo('JUMED')} className={`press px-4 py-2.5 text-[12px] font-bold border inline-flex items-center gap-2 ${convTipo === 'JUMED' ? 'border-[#ffb700]/60 bg-[#ffb700]/12 text-[#ffb700]' : 'border-line text-muted hover:text-bone'}`}>🏆 JUMED</button>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={copiarListaConvocados} className="press border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-2"><Copy size={14} /> Copiar Lista de Convocados</button>
-                    <button type="button" onClick={imprimirSumula} className="press border border-line px-3 py-2 text-[12px] font-semibold text-muted hover:text-bone inline-flex items-center gap-2"><Printer size={14} /> Exportar PDF / Imprimir Súmula</button>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <Campo label="Modalidade" className="sm:w-64">
+                      <select value={convMod} onChange={(e) => setConvMod(e.target.value)} className={inputCls}>
+                        <option value="">Selecione...</option>
+                        {modalidades.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select>
+                    </Campo>
+                    <button type="button" onClick={copiarSumulaWhatsApp} disabled={!convMod} className="press border border-brand/35 bg-brand/5 px-3 py-2.5 text-[12px] font-semibold text-brand hover:bg-brand/10 disabled:opacity-50 inline-flex items-center gap-2"><Copy size={14} /> 📋 Copiar Súmula para WhatsApp</button>
                   </div>
                 </div>
-                <p className="mt-3 text-[12px] text-muted">
-                  <span className={`font-bold ${convTipo === 'JUMED' ? 'text-[#ffb700]' : 'text-[#38b6ff]'}`}>{convocados.length}</span> atleta(s) convocado(s) para {convTipo === 'JUMED' ? 'JUMED' : 'INTERMED'}.
-                </p>
               </section>
 
-              {convocadosPorModalidade.length === 0 ? (
-                <section className="panel p-6 text-center text-[13px] text-muted">Nenhum atleta convocado para {convTipo === 'JUMED' ? 'JUMED' : 'INTERMED'}. Marque as caixinhas na lista de atletas ou na chamada.</section>
+              {!convMod ? (
+                <section className="panel p-6 text-center text-[13px] text-muted">Selecione uma modalidade para montar o elenco.</section>
               ) : (
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {convocadosPorModalidade.map((g) => (
-                    <section key={g.modality.id} className="panel p-4 sm:p-5">
-                      <div className="flex items-center justify-between gap-3 mb-3">
-                        <h3 className="text-[14px] font-bold text-bone">{g.modality.name}</h3>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 border ${convTipo === 'JUMED' ? 'border-[#ffb700]/35 text-[#ffb700] bg-[#ffb700]/10' : 'border-[#38b6ff]/35 text-[#38b6ff] bg-[#38b6ff]/10'}`}>{g.atletas.length}</span>
-                      </div>
-                      <ul className="space-y-1.5">
-                        {g.atletas.map((a, idx) => (
-                          <li key={`${g.modality.id}-${a.id}`} className="flex items-center justify-between gap-2 border border-line/40 bg-ink/20 px-3 py-2 text-[12px]">
-                            <span className="text-bone"><span className="text-muted mr-2">{idx + 1}.</span>{a.name}</span>
-                            <label className={`inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer select-none ${convTipo === 'JUMED' ? 'text-[#ffb700]' : 'text-[#38b6ff]'}`}>
-                              <input type="checkbox" checked={!!a[convTipo === 'JUMED' ? 'selected_jumed' : 'selected_intermed']} onChange={() => toggleConvocacao(a, convTipo === 'JUMED' ? 'selected_jumed' : 'selected_intermed')} className={convTipo === 'JUMED' ? 'accent-[#ffb700]' : 'accent-[#38b6ff]'} />
-                              {convTipo}
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ))}
-                </div>
+                <section className="panel p-4 sm:p-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+                    <div>
+                      <h3 className="text-[16px] font-bold text-bone">{convModObj?.name || 'Modalidade'}</h3>
+                      <p className="text-[12px] text-muted mt-0.5">
+                        <span className={`font-bold ${convTipo === 'JUMED' ? 'text-[#ffb700]' : 'text-[#38b6ff]'}`}>{convocadosModalidade.length}</span> Atleta(s) Convocado(s) para {convTipo}
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => { setConvBusca(''); setConvNovo({ name: '', phase: '', phone: '' }); setConvNovoOpen(false); setConvModalOpen(true) }} className="press cut bg-brand px-4 py-2.5 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] inline-flex items-center gap-2"><Plus size={14} /> Convocar Atleta para este Time</button>
+                  </div>
+
+                  {convocadosModalidade.length === 0 ? (
+                    <p className="text-[13px] text-muted border border-line/50 bg-ink/20 px-4 py-6 text-center">Nenhum atleta convocado para {convTipo} nesta modalidade.</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[720px] text-left text-[12px]">
+                        <thead><tr className="border-b border-line/70 text-muted">
+                          <th className="py-2 pr-3">#</th><th className="py-2 pr-3">Atleta</th><th className="py-2 pr-3">Fase</th><th className="py-2 pr-3">WhatsApp</th><th className="py-2 pr-3">Capitão</th><th className="py-2 text-right">Ação</th>
+                        </tr></thead>
+                        <tbody>
+                          {convocadosModalidade.map(({ athlete: a, link }, idx) => (
+                            <tr key={a.id} className="border-b border-line/30 last:border-0">
+                              <td className="py-2.5 pr-3 text-muted tnum">{idx + 1}</td>
+                              <td className="py-2.5 pr-3 font-medium text-bone">{a.name}</td>
+                              <td className="py-2.5 pr-3 text-muted">{a.phase || '—'}</td>
+                              <td className="py-2.5 pr-3 text-muted">{a.phone || '—'}</td>
+                              <td className="py-2.5 pr-3">{link?.is_captain ? <span className="border border-gold/40 text-gold px-1.5 py-0.5 text-[10px] font-semibold">Capitão</span> : <span className="text-muted">—</span>}</td>
+                              <td className="py-2.5 text-right">
+                                <button type="button" onClick={() => removerConvocado(a.id, link)} className="press border border-danger/30 px-2.5 py-1.5 text-[11px] text-danger hover:bg-danger/10 inline-flex items-center gap-1"><X size={12} /> Remover</button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
               )}
             </div>
           )}
@@ -952,6 +1024,65 @@ export default function Esportes() {
               </div>
             </form>
           )}
+        </Modal>
+      )}
+
+      {convModalOpen && (
+        <Modal title={`Convocar para ${convModObj?.name || 'modalidade'}`} subtitle={`${convTipo} · AAAMCTN`} onClose={() => { if (!convSaving) { setConvModalOpen(false); setConvNovoOpen(false) } }} wide>
+          <div className="space-y-4">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted/70" />
+                <input value={convBusca} onChange={(e) => setConvBusca(e.target.value)} placeholder="Buscar atleta por nome, fase ou WhatsApp..." className={`${inputCls} !pl-9`} />
+              </div>
+              <button type="button" onClick={() => setConvNovoOpen((v) => !v)} className="press border border-brand/35 bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-2">
+                <Plus size={14} /> {convNovoOpen ? 'Fechar cadastro' : 'Cadastrar novo aluno'}
+              </button>
+            </div>
+
+            {convNovoOpen && (
+              <form onSubmit={criarEConvocarAtleta} className="border border-brand/25 bg-brand/[0.04] p-3 space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">Cadastrar e convocar direto</p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Campo label="Nome" required><input value={convNovo.name} onChange={(e) => setConvNovo((o) => ({ ...o, name: e.target.value }))} className={inputCls} required /></Campo>
+                  <Campo label="Fase">
+                    <select value={convNovo.phase} onChange={(e) => setConvNovo((o) => ({ ...o, phase: e.target.value }))} className={inputCls}>
+                      <option value="">Selecione...</option>
+                      {FASES.map((f) => <option key={f} value={f}>{f}</option>)}
+                    </select>
+                  </Campo>
+                  <Campo label="WhatsApp"><input value={convNovo.phone} onChange={(e) => setConvNovo((o) => ({ ...o, phone: e.target.value }))} className={inputCls} placeholder="(00) 00000-0000" /></Campo>
+                </div>
+                <div className="flex justify-end">
+                  <button type="submit" disabled={convSaving} className="press cut bg-brand px-4 py-2 text-[12px] font-bold text-ink hover:bg-[#4cc1ff] disabled:opacity-60 inline-flex items-center gap-2"><Save size={14} /> {convSaving ? 'Salvando...' : 'Cadastrar e convocar'}</button>
+                </div>
+              </form>
+            )}
+
+            <div className="max-h-[420px] overflow-auto border border-line/50">
+              <table className="w-full min-w-[560px] text-left text-[12px]">
+                <thead className="sticky top-0 bg-panel"><tr className="border-b border-line/70 text-muted">
+                  <th className="py-2 px-3">Atleta</th><th className="py-2 px-3">Fase</th><th className="py-2 px-3">WhatsApp</th><th className="py-2 px-3 text-right">Ação</th>
+                </tr></thead>
+                <tbody>
+                  {convCandidatos.length === 0 ? (
+                    <tr><td colSpan={4} className="py-6 px-3 text-center text-muted">Nenhum atleta disponível para convocação.</td></tr>
+                  ) : convCandidatos.map((a) => (
+                    <tr key={a.id} className="border-b border-line/30 last:border-0">
+                      <td className="py-2.5 px-3 font-medium text-bone">{a.name}</td>
+                      <td className="py-2.5 px-3 text-muted">{a.phase || '—'}</td>
+                      <td className="py-2.5 px-3 text-muted">{a.phone || '—'}</td>
+                      <td className="py-2.5 px-3 text-right">
+                        <button type="button" disabled={convSaving} onClick={() => adicionarConvocado(a)} className="press border border-brand/35 bg-brand/5 px-2.5 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/10 disabled:opacity-50 inline-flex items-center gap-1">
+                          <Plus size={12} /> Convocar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </Modal>
       )}
     </div>
