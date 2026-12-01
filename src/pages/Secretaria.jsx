@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import {
   Users, RefreshCw, Search, Upload, FileSpreadsheet, BadgeCheck, UserPlus, Repeat2,
   Wallet, Landmark, X, Save, Phone, ExternalLink, IdCard, ShieldCheck,
-  FileText, Clock, MapPin, Link2, Printer, Eye, Plus, ClipboardList, Trash2,
+  FileText, Clock, MapPin, Link2, Printer, Eye, Plus, ClipboardList, Trash2, Pencil,
 } from 'lucide-react'
 import Brasao from '../components/Brasao'
 import { useToast } from '../context/ToastContext'
@@ -489,6 +489,7 @@ export default function Secretaria() {
                             <td className="py-3">
                               <div className="flex justify-end gap-2 flex-wrap">
                                 {ata.google_drive_url && <a href={ata.google_drive_url} target="_blank" rel="noreferrer" className="press border border-line px-2.5 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Link2 size={12} /> 📁 Abrir no Drive</a>}
+                                <button type="button" onClick={() => navigate(`/admin/d/secretaria/atas/${ata.id}/editar`)} className="press border border-line px-2.5 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Pencil size={12} /> Editar Ata</button>
                                 <button type="button" onClick={() => setAtaView(ata)} className="press border border-brand/35 bg-brand/5 px-2.5 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/10 inline-flex items-center gap-1"><Eye size={12} /> 👁️ Ver Ata</button>
                                 <button type="button" onClick={() => imprimirAta(ata)} className="press border border-line px-2.5 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Printer size={12} /> 🖨️ Imprimir Ata</button>
                                 <button type="button" onClick={() => removerAta(ata)} className="press border border-danger/30 px-2.5 py-1.5 text-[11px] text-danger hover:bg-danger/10 inline-flex items-center gap-1"><Trash2 size={12} /> Excluir</button>

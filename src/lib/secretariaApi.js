@@ -234,3 +234,105 @@ export async function excluirAta(id) {
   const { error } = await supabase.from('meeting_minutes').delete().eq('id', id)
   if (error) throw msgErro(error, 'Erro ao excluir ata.')
 }
+
+export async function obterAta(id) {
+  garantir()
+  if (!id) throw new Error('Ata inválida.')
+  const { data, error } = await supabase
+    .from('meeting_minutes')
+    .select('*, meeting_attendance(*)')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw msgErro(error, 'Erro ao carregar ata.')
+  if (!data) return null
+  return normalizarAta(data)
+}
+
+export async function atualizarAta(id, payload) {
+  garantir()
+  if (!id) throw new Error('Ata inválida.')
+  const meetingType = normalizarTipoReuniao(payload.meeting_type)
+  const body = {
+    title: clean(payload.title),
+    meeting_date: payload.meeting_date || null,
+    meeting_time: payload.meeting_time || null,
+    location: clean(payload.location) || null,
+    topics: clean(payload.topics ?? payload.agenda) || null,
+    decisions: clean(payload.decisions) || null,
+    google_drive_url: clean(payload.google_drive_url) || null,
+    meeting_type: meetingType,
+    status: String(clean(payload.status) || 'APROVADA').toUpperCase(),
+  }
+  if (!body.title) throw new Error('Título da reunião é obrigatório.')
+  if (!body.meeting_date) throw new Error('Data da reunião é obrigatória.')
+
+  const { data, error } = await supabase
+    .from('meeting_minutes')
+    .update(body)
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+  if (error) throw msgErro(error, 'Erro ao salvar alterações da ata.')
+  if (!data) throw new Error('Ata não encontrada.')
+
+  const payloadAttendance = Array.isArray(payload.attendance) ? payload.attendance : []
+  const normalized = payloadAttendance.map((a) => {
+    const participantName = clean(a.participant_name || a.director_name || a.name)
+    const participantRole = clean(a.participant_role || a.director_role || a.role || 'Membro')
+    const attendanceStatus = ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.attendance_status || a.status || '').toUpperCase())
+      ? String(a.attendance_status || a.status).toUpperCase()
+      : 'PRESENTE'
+    return {
+      id: a.id || null,
+      meeting_id: id,
+      participant_name: participantName || participantRole,
+      participant_role: participantRole,
+      attendance_status: attendanceStatus,
+      justification: clean(a.justification) || null,
+    }
+  }).filter((a) => a.participant_name)
+
+  const { data: existing, error: exErr } = await supabase
+    .from('meeting_attendance')
+    .select('id')
+    .eq('meeting_id', id)
+  if (exErr) throw msgErro(exErr, 'Erro ao carregar participantes da ata.')
+
+  const existingIds = new Set((existing || []).map((r) => r.id))
+  const keepIds = new Set(normalized.filter((r) => r.id && existingIds.has(r.id)).map((r) => r.id))
+  const toDelete = [...existingIds].filter((eid) => !keepIds.has(eid))
+
+  if (toDelete.length > 0) {
+    const { error: delErr } = await supabase.from('meeting_attendance').delete().in('id', toDelete)
+    if (delErr) throw msgErro(delErr, 'Erro ao remover participantes da ata.')
+  }
+
+  const toUpdate = normalized.filter((r) => r.id && keepIds.has(r.id))
+  for (const r of toUpdate) {
+    const { error: upErr } = await supabase
+      .from('meeting_attendance')
+      .update({
+        participant_name: r.participant_name,
+        participant_role: r.participant_role,
+        attendance_status: r.attendance_status,
+        justification: r.justification,
+      })
+      .eq('id', r.id)
+      .eq('meeting_id', id)
+    if (upErr) throw msgErro(upErr, 'Erro ao atualizar participante da ata.')
+  }
+
+  const toInsert = normalized.filter((r) => !r.id || !keepIds.has(r.id)).map(({ id: _id, ...rest }) => rest)
+  if (toInsert.length > 0) {
+    const { error: insErr } = await supabase.from('meeting_attendance').insert(toInsert)
+    if (insErr) throw msgErro(insErr, 'Erro ao adicionar participantes da ata.')
+  }
+
+  const { data: full, error: fullErr } = await supabase
+    .from('meeting_minutes')
+    .select('*, meeting_attendance(*)')
+    .eq('id', id)
+    .single()
+  if (fullErr) throw msgErro(fullErr, 'Ata salva, mas houve falha ao recarregar.')
+  return normalizarAta(full)
+}
