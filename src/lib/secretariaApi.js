@@ -104,3 +104,104 @@ export async function salvarSocio(payload) {
   if (error) throw msgErro(error, 'Erro ao salvar sócio.')
   return { ...data, amount: num(data.amount) }
 }
+
+export const CARGOS_DIRETORIA = [
+  'Presidência',
+  'Vice',
+  'Produtos',
+  'Financeiro',
+  'Esportes',
+  'Eventos',
+  'Marketing',
+  'Secretaria',
+  'Patrocínios',
+]
+
+function normalizarAta(row) {
+  const attendance = Array.isArray(row?.meeting_attendance) ? row.meeting_attendance : (Array.isArray(row?.attendance) ? row.attendance : [])
+  return {
+    id: row.id,
+    title: clean(row.title),
+    meeting_date: row.meeting_date || '',
+    meeting_time: row.meeting_time || '',
+    location: clean(row.location),
+    google_drive_url: clean(row.google_drive_url || row.drive_url),
+    agenda: clean(row.agenda || row.pautas),
+    decisions: clean(row.decisions || row.deliberacoes),
+    created_at: row.created_at || null,
+    attendance: attendance.map((a) => ({
+      id: a.id,
+      meeting_id: a.meeting_id,
+      role: clean(a.role || a.cargo),
+      director_name: clean(a.director_name || a.name || a.nome),
+      status: String(a.status || 'PRESENTE').toUpperCase(),
+      justification: clean(a.justification || a.justificativa),
+    })),
+  }
+}
+
+export async function listarAtas() {
+  garantir()
+  const { data, error } = await supabase
+    .from('meeting_minutes')
+    .select('*, meeting_attendance(*)')
+    .order('meeting_date', { ascending: false })
+    .order('meeting_time', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+  if (error) throw msgErro(error, 'Erro ao carregar atas de reunião.')
+  return (data ?? []).map(normalizarAta)
+}
+
+export async function salvarAta(payload) {
+  garantir()
+  const body = {
+    title: clean(payload.title),
+    meeting_date: payload.meeting_date || null,
+    meeting_time: payload.meeting_time || null,
+    location: clean(payload.location) || null,
+    google_drive_url: clean(payload.google_drive_url) || null,
+    agenda: clean(payload.agenda) || null,
+    decisions: clean(payload.decisions) || null,
+  }
+  if (!body.title) throw new Error('Título da reunião é obrigatório.')
+  if (!body.meeting_date) throw new Error('Data da reunião é obrigatória.')
+
+  const q = payload.id
+    ? supabase.from('meeting_minutes').update(body).eq('id', payload.id).select('*').single()
+    : supabase.from('meeting_minutes').insert(body).select('*').single()
+  const { data, error } = await q
+  if (error) throw msgErro(error, 'Erro ao salvar ata.')
+
+  const attendanceRows = (payload.attendance || []).map((a) => ({
+    meeting_id: data.id,
+    role: clean(a.role),
+    director_name: clean(a.director_name) || clean(a.role),
+    status: ['PRESENTE', 'FALTA', 'JUSTIFICADA'].includes(String(a.status || '').toUpperCase()) ? String(a.status).toUpperCase() : 'PRESENTE',
+    justification: clean(a.justification) || null,
+  }))
+
+  const { error: delErr } = await supabase.from('meeting_attendance').delete().eq('meeting_id', data.id)
+  if (delErr) throw msgErro(delErr, 'Erro ao atualizar chamada da diretoria.')
+
+  if (attendanceRows.length > 0) {
+    const { error: insErr } = await supabase.from('meeting_attendance').insert(attendanceRows)
+    if (insErr) throw msgErro(insErr, 'Erro ao salvar chamada da diretoria.')
+  }
+
+  const { data: full, error: fullErr } = await supabase
+    .from('meeting_minutes')
+    .select('*, meeting_attendance(*)')
+    .eq('id', data.id)
+    .single()
+  if (fullErr) throw msgErro(fullErr, 'Ata salva, mas houve falha ao recarregar.')
+  return normalizarAta(full)
+}
+
+export async function excluirAta(id) {
+  garantir()
+  if (!id) throw new Error('Ata inválida.')
+  const { error: attErr } = await supabase.from('meeting_attendance').delete().eq('meeting_id', id)
+  if (attErr) throw msgErro(attErr, 'Erro ao excluir chamada da ata.')
+  const { error } = await supabase.from('meeting_minutes').delete().eq('id', id)
+  if (error) throw msgErro(error, 'Erro ao excluir ata.')
+}
