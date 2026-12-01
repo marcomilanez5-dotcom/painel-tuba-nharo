@@ -398,6 +398,60 @@ export async function listarResultadoPorEvento({ eventId } = {}) {
   }))
 }
 
+export async function listarFestasFinanceiro() {
+  garantirSupabase()
+  const [evRes, salesRes, expRes, nitRes] = await Promise.all([
+    supabase.from('parties_events').select('id,name,date,location,status,online_revenue').order('date', { ascending: false }),
+    supabase.from('party_ticket_sales').select('party_id,total_amount'),
+    supabase.from('party_expenses').select('party_id,amount'),
+    supabase.from('party_nittio_tickets').select('party_id,amount,status'),
+  ])
+  if (evRes.error) throw msgErro(evRes.error, 'Erro ao carregar festas.')
+  if (salesRes.error) throw msgErro(salesRes.error, 'Erro ao carregar vendas das festas.')
+  if (expRes.error) throw msgErro(expRes.error, 'Erro ao carregar despesas das festas.')
+  // nittio pode falhar em ambientes sem tabela; degradar com segurança
+  const nittioRows = nitRes.error ? [] : (nitRes.data ?? [])
+
+  const salinhaPorFesta = new Map()
+  for (const s of salesRes.data ?? []) {
+    const k = s.party_id
+    salinhaPorFesta.set(k, (salinhaPorFesta.get(k) ?? 0) + Number(s.total_amount ?? 0))
+  }
+  const custosPorFesta = new Map()
+  for (const e of expRes.data ?? []) {
+    const k = e.party_id
+    custosPorFesta.set(k, (custosPorFesta.get(k) ?? 0) + Number(e.amount ?? 0))
+  }
+  const nittioPorFesta = new Map()
+  for (const t of nittioRows) {
+    const status = String(t.status || '').toUpperCase()
+    if (status === 'CANCELADO') continue
+    const k = t.party_id
+    nittioPorFesta.set(k, (nittioPorFesta.get(k) ?? 0) + Number(t.amount ?? 0))
+  }
+
+  return (evRes.data ?? []).map((ev) => {
+    const salinha = salinhaPorFesta.get(ev.id) ?? 0
+    const nittioTickets = nittioPorFesta.get(ev.id) ?? 0
+    // online_revenue é mantido sincronizado pela importação Nittio; usar o maior como fonte confiável
+    const nittio = Math.max(Number(ev.online_revenue ?? 0), nittioTickets)
+    const faturamento = nittio + salinha
+    const custos = custosPorFesta.get(ev.id) ?? 0
+    return {
+      id: ev.id,
+      name: ev.name || '',
+      date: ev.date || null,
+      location: ev.location || '',
+      status: ev.status || 'PLANEJADO',
+      nittio,
+      salinha,
+      faturamento,
+      custos,
+      resultado: faturamento - custos,
+    }
+  })
+}
+
 /* ------------------------------------------------------------------ */
 /* Auditoria                                                           */
 /* ------------------------------------------------------------------ */
