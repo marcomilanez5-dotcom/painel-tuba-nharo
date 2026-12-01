@@ -33,7 +33,7 @@ export default function NovaAta() {
     google_drive_url: '',
     topics: '',
     decisions: '',
-    status: 'OFICIAL',
+    status: 'APROVADA',
     attendance: CARGOS_DIRETORIA.map(participanteDiretor),
   })
 

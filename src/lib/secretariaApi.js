@@ -142,7 +142,7 @@ function normalizarAta(row) {
     google_drive_url: clean(row.google_drive_url || row.drive_url),
     topics: clean(row.topics || row.agenda || row.pautas),
     decisions: clean(row.decisions || row.deliberacoes),
-    status: clean(row.status) || 'OFICIAL',
+    status: String(clean(row.status) || 'APROVADA').toUpperCase(),
     created_at: row.created_at || null,
     attendance: attendance.map((a) => {
       const participantName = clean(a.participant_name || a.director_name || a.name || a.nome)
@@ -176,14 +176,14 @@ export async function salvarAta(payload) {
   const meetingType = normalizarTipoReuniao(payload.meeting_type)
   const body = {
     title: clean(payload.title),
-    meeting_type: meetingType,
     meeting_date: payload.meeting_date || null,
     meeting_time: payload.meeting_time || null,
     location: clean(payload.location) || null,
-    google_drive_url: clean(payload.google_drive_url) || null,
     topics: clean(payload.topics ?? payload.agenda) || null,
     decisions: clean(payload.decisions) || null,
-    status: clean(payload.status) || 'OFICIAL',
+    google_drive_url: clean(payload.google_drive_url) || null,
+    meeting_type: meetingType,
+    status: String(clean(payload.status) || 'APROVADA').toUpperCase(),
   }
   if (!body.title) throw new Error('Título da reunião é obrigatório.')
   if (!body.meeting_date) throw new Error('Data da reunião é obrigatória.')
