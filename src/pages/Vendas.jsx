@@ -14,7 +14,8 @@ export default function Vendas() {
     return vendas.filter((v) => {
       const vendedor = v.vendedor?.nome?.toLowerCase() ?? ''
       const itens = v.itens.map((i) => i.nome.toLowerCase()).join(' ')
-      return vendedor.includes(termo) || itens.includes(termo) || v.forma_pagamento.includes(termo)
+      const detalhe = String(v.detalhe_pagamento ?? '').toLowerCase()
+      return vendedor.includes(termo) || itens.includes(termo) || String(v.forma_pagamento ?? '').toLowerCase().includes(termo) || detalhe.includes(termo)
     })
   }, [vendas, busca])
 

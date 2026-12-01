@@ -41,7 +41,7 @@ function Recibo({ venda, onNovaVenda }) {
         {brl(venda.total)}
       </p>
       <p className="mt-2 text-[11.5px] text-muted">
-        {rotuloPagamento[venda.forma_pagamento]} · {pecas} {pecas === 1 ? 'peça' : 'peças'}
+        {venda.detalhe_pagamento || rotuloPagamento[venda.forma_pagamento]} · {pecas} {pecas === 1 ? 'peça' : 'peças'}
       </p>
 
       <div className="mt-4 max-h-40 space-y-1.5 overflow-y-auto border border-line/80 bg-ink/40 px-3 py-2.5 text-left">
@@ -79,6 +79,8 @@ export default function Cart({
   onRemover,
   pagamento,
   setPagamento,
+  cartaoTipo = '',
+  setCartaoTipo = () => {},
   total,
   pecas,
   onFinalizar,
@@ -93,6 +95,7 @@ export default function Cart({
   }
 
   const vazio = itens.length === 0
+  const cartaoSemTipo = pagamento === 'cartao' && !cartaoTipo
 
   return (
     <div className="flex flex-col">
@@ -181,7 +184,10 @@ export default function Cart({
               <button
                 key={id}
                 type="button"
-                onClick={() => setPagamento(id)}
+                onClick={() => {
+                  setPagamento(id)
+                  if (id !== 'cartao') setCartaoTipo('')
+                }}
                 aria-pressed={ativo}
                 className={`press flex flex-col items-center gap-1 border py-2 text-[10.5px] font-medium transition-colors ${
                   ativo
@@ -200,6 +206,32 @@ export default function Cart({
           })}
         </div>
 
+        {pagamento === 'cartao' && (
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5" role="group" aria-label="Tipo de cartão">
+            {[
+              { id: 'debito', rotulo: 'Cartão de Débito' },
+              { id: 'credito', rotulo: 'Cartão de Crédito' },
+            ].map(({ id, rotulo }) => {
+              const ativo = cartaoTipo === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setCartaoTipo(id)}
+                  aria-pressed={ativo}
+                  className={`press border px-2 py-2 text-[11px] font-semibold transition-colors ${
+                    ativo
+                      ? 'border-brand/60 bg-brand/12 text-brand'
+                      : 'border-line bg-ink/30 text-muted hover:border-brand/35 hover:text-bone'
+                  }`}
+                >
+                  {rotulo}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
         <div className="mt-4 flex items-end justify-between">
           <div>
             <p className="text-[11px] text-muted">Total</p>
@@ -215,7 +247,7 @@ export default function Cart({
         <button
           type="button"
           onClick={onFinalizar}
-          disabled={vazio || enviando || !!bloqueioVenda}
+          disabled={vazio || enviando || !!bloqueioVenda || cartaoSemTipo}
           className="press cut mt-3.5 flex w-full items-center justify-center gap-2 bg-brand py-3.5 text-[13.5px] font-bold text-ink shadow-[0_10px_30px_-16px_rgba(56,182,255,.9)] transition-colors hover:bg-[#4cc1ff] disabled:cursor-not-allowed disabled:bg-line disabled:text-muted disabled:shadow-none"
         >
           {enviando ? (
@@ -233,6 +265,8 @@ export default function Cart({
 
         {bloqueioVenda ? (
           <p className="mt-2 text-center text-[10.5px] leading-snug text-danger">{bloqueioVenda}</p>
+        ) : cartaoSemTipo ? (
+          <p className="mt-2 text-center text-[10.5px] leading-snug text-gold">Selecione Cartão de Débito ou Cartão de Crédito para continuar.</p>
         ) : (
           <p className="mt-2 text-center text-[9.5px] leading-snug text-muted/60">
             O estoque é baixado na confirmação da venda.

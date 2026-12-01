@@ -81,10 +81,19 @@ export function DataProvider({ children }) {
   }, [perfil, modoDemo, carregar])
 
   const vender = useCallback(
-    async ({ itens, formaPagamento, sellerName: sellerNamePin = null }) => {
+    async ({ itens, formaPagamento, sellerName: sellerNamePin = null, cardType = null }) => {
       if (!perfil) throw new Error('Sessão expirada. Entre novamente.')
 
       const nomeEfetivo = String(sellerNamePin ?? perfil.nome ?? '').trim() || perfil.nome
+      const cardTypeNorm = String(cardType ?? '').trim().toLowerCase()
+      const detalhePagamento =
+        String(formaPagamento ?? '').toLowerCase() === 'cartao'
+          ? cardTypeNorm === 'credito'
+            ? 'Cartão de Crédito'
+            : cardTypeNorm === 'debito'
+              ? 'Cartão de Débito'
+              : null
+          : null
 
       if (modoDemo) {
         const base = demoRef.current ?? carregarDemo()
@@ -93,17 +102,19 @@ export function DataProvider({ children }) {
           formaPagamento,
           vendedor: { id: perfil.id, nome: nomeEfetivo },
         })
+        venda.detalhe_pagamento = detalhePagamento
         demoRef.current = dados
         setProdutos(dados.products)
         setVendas(dados.sales)
         return venda
       }
 
-      const id = await registrarVenda({ itens, formaPagamento, sellerName: nomeEfetivo })
+      const id = await registrarVenda({ itens, formaPagamento, sellerName: nomeEfetivo, cardType })
       const venda = {
         id: id ?? `venda-${Date.now()}`,
         total: itens.reduce((soma, item) => soma + item.preco * item.quantidade, 0),
         forma_pagamento: formaPagamento,
+        detalhe_pagamento: detalhePagamento,
         created_at: new Date().toISOString(),
         vendedor: { id: perfil.id, nome: nomeEfetivo },
         itens: itens.map((item) => ({

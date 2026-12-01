@@ -54,6 +54,7 @@ export default function PDV() {
   const [categoria, setCategoria] = useState('Todas')
   const [itens, setItens] = useState([])
   const [pagamento, setPagamento] = useState('pix')
+  const [cartaoTipo, setCartaoTipo] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [recibo, setRecibo] = useState(null)
   const [gavetaAberta, setGavetaAberta] = useState(false)
@@ -227,6 +228,10 @@ export default function PDV() {
       push(bloqueioVenda, 'erro')
       return
     }
+    if (pagamento === 'cartao' && !cartaoTipo) {
+      push('Selecione Cartão de Débito ou Cartão de Crédito antes de continuar.', 'erro')
+      return
+    }
     setPin('')
     setPinErro('')
     setPinShake(false)
@@ -251,10 +256,14 @@ export default function PDV() {
       fecharPinModal()
       return
     }
+    if (pagamento === 'cartao' && !cartaoTipo) {
+      push('Selecione Cartão de Débito ou Cartão de Crédito antes de continuar.', 'erro')
+      return
+    }
     setEnviando(true)
     try {
       // seller_id vem da sessão/perfil; seller_name vem do PIN validado por RPC.
-      const venda = await vender({ itens, formaPagamento: pagamento, sellerName: nomePin })
+      const venda = await vender({ itens, formaPagamento: pagamento, sellerName: nomePin, cardType: pagamento === 'cartao' ? cartaoTipo : null })
       setRecibo(venda)
       setItens([])
       setGavetaAberta(false)
@@ -335,6 +344,7 @@ export default function PDV() {
   const novaVenda = () => {
     setRecibo(null)
     setPagamento('pix')
+    setCartaoTipo('')
   }
 
   return (
@@ -444,6 +454,8 @@ export default function PDV() {
             onRemover={remover}
             pagamento={pagamento}
             setPagamento={setPagamento}
+            cartaoTipo={cartaoTipo}
+            setCartaoTipo={setCartaoTipo}
             total={total}
             pecas={pecas}
             onFinalizar={finalizar}
@@ -510,6 +522,8 @@ export default function PDV() {
               onRemover={remover}
               pagamento={pagamento}
               setPagamento={setPagamento}
+              cartaoTipo={cartaoTipo}
+              setCartaoTipo={setCartaoTipo}
               total={total}
               pecas={pecas}
               onFinalizar={finalizar}
@@ -585,7 +599,7 @@ export default function PDV() {
                 <span className="font-extrabold text-gold tnum text-[18px] leading-tight">{brl(total)}</span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-3 text-muted">
-                <span>{pecas} {pecas === 1 ? 'peça' : 'peças'} · {rotuloPagamento[pagamento] || pagamento}</span>
+                <span>{pecas} {pecas === 1 ? 'peça' : 'peças'} · {pagamento === 'cartao' && cartaoTipo ? (cartaoTipo === 'debito' ? 'Cartão de Débito' : 'Cartão de Crédito') : (rotuloPagamento[pagamento] || pagamento)}</span>
               </div>
             </div>
 

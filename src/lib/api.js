@@ -127,7 +127,7 @@ export async function buscarVendas(limite = 60) {
   const { data, error } = await supabase
     .from('sales')
     .select(
-      `id, total_amount, payment_method, created_at, seller_id,
+      `id, total_amount, payment_method, created_at, seller_id, seller_name, customer_name,
        profiles:seller_id ( name ),
        sale_items ( quantity, unit_price, product_id, variant_id,
          products ( name ),
@@ -145,10 +145,11 @@ export async function buscarVendas(limite = 60) {
     id: v.id,
     total: Number(v.total_amount ?? v.total ?? 0),
     forma_pagamento: v.payment_method ?? v.forma_pagamento ?? '',
+    detalhe_pagamento: v.customer_name ?? v.detalhe_pagamento ?? '',
     created_at: v.created_at,
     vendedor: {
       id: v.seller_id ?? v.vendedor_id,
-      nome: v.profiles?.name ?? v.profiles?.nome ?? 'Vendedor',
+      nome: v.profiles?.name ?? v.profiles?.nome ?? v.seller_name ?? 'Vendedor',
     },
     itens: (v.sale_items ?? []).map((i) => ({
       productId: i.product_id,
@@ -183,7 +184,7 @@ function normalizarFormaPagamento(valor) {
   return metodo
 }
 
-export async function registrarVenda({ itens, formaPagamento, sellerName = null, customerName = null }) {
+export async function registrarVenda({ itens, formaPagamento, sellerName = null, customerName = null, cardType = null }) {
   if (!isSupabaseConfigured) throw new Error('Supabase não configurado.')
 
   const { data: authData, error: authError } = await supabase.auth.getUser()
@@ -217,11 +218,25 @@ export async function registrarVenda({ itens, formaPagamento, sellerName = null,
     throw new Error('Seu perfil está sem nome. Peça à presidência para corrigir o cadastro antes de vender.')
   }
 
+  const paymentMethod = normalizarFormaPagamento(formaPagamento)
+  const cardTypeNorm = String(cardType ?? '').trim().toLowerCase()
+  const cardLabel =
+    paymentMethod === 'CARTAO'
+      ? cardTypeNorm === 'credito' || cardTypeNorm === 'crédito'
+        ? 'Cartão de Crédito'
+        : cardTypeNorm === 'debito' || cardTypeNorm === 'débito'
+          ? 'Cartão de Débito'
+          : ''
+      : ''
+  const customer = String(customerName ?? '').trim()
+  const detalhePagamento = cardLabel || customer || null
+
   const payload = {
     p_seller_id: userId,
     p_seller_name: resolvedName,
-    p_customer_name: customerName ? String(customerName).trim() : null,
-    p_payment_method: normalizarFormaPagamento(formaPagamento),
+    // Mantém assinatura RPC; usa customer_name para detalhar subtipo do cartão (visível em Vendas/Financeiro).
+    p_customer_name: detalhePagamento,
+    p_payment_method: paymentMethod,
     p_items: itens.map((i) => ({
       product_id: i.productId ?? i.product_id ?? null,
       variant_id: i.variantId ?? i.variant_id,

@@ -7,14 +7,15 @@ const ESTILO_PAGAMENTO = {
   cartao: { Icon: CreditCard, classe: 'border-line bg-white/[0.03] text-bone/80' },
 }
 
-export function PagamentoBadge({ forma }) {
+export function PagamentoBadge({ forma, detalhe }) {
   const { Icon, classe } = ESTILO_PAGAMENTO[forma] ?? ESTILO_PAGAMENTO.cartao
+  const rotulo = detalhe || rotuloPagamento[forma] || forma
   return (
     <span
       className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-medium ${classe}`}
     >
       <Icon size={10.5} strokeWidth={1.9} />
-      {rotuloPagamento[forma] ?? forma}
+      {rotulo}
     </span>
   )
 }
@@ -78,7 +79,7 @@ export default function VendasTable({ vendas, limite }) {
                   <p className="truncate text-[11.5px] text-muted">{resumoItens(venda)}</p>
                 </td>
                 <td className="px-3 py-2.5">
-                  <PagamentoBadge forma={venda.forma_pagamento} />
+                  <PagamentoBadge forma={venda.forma_pagamento} detalhe={venda.detalhe_pagamento} />
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-[11px] text-muted">
                   {quando(venda.created_at)}
@@ -107,7 +108,7 @@ export default function VendasTable({ vendas, limite }) {
               </div>
               <p className="mt-1 truncate text-[11px] text-muted">{resumoItens(venda)}</p>
               <div className="mt-1.5">
-                <PagamentoBadge forma={venda.forma_pagamento} />
+                <PagamentoBadge forma={venda.forma_pagamento} detalhe={venda.detalhe_pagamento} />
               </div>
             </div>
             <div className="shrink-0 text-right">
