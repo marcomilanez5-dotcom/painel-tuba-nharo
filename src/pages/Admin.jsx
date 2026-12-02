@@ -178,10 +178,7 @@ export default function Admin() {
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      {/* BANNER TESTE DOS AGENTES */}
-      <div className="bg-yellow-400 text-slate-950 font-black p-4 text-center rounded-xl shadow-2xl border-2 border-yellow-500 text-sm tracking-wide">
-        🍳 RECEITA TESTE DOS AGENTES: 1x Xícara de IA + 2x Colheres de Groq. Deploy realizado com sucesso!
-      </div>
+      
 
       <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
