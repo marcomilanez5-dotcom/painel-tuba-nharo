@@ -1,0 +1,28 @@
+on
+{
+  "name": "Integrity Test",
+  "on": ["push", "pull_request"],
+  "jobs": {
+    "integrity-test": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "name": "Check Supabase environment variables",
+          "run": "node scripts/check-env.js"
+        },
+        {
+          "name": "Build Vite production",
+          "run": "npm run build"
+        },
+        {
+          "name": "Validate imports",
+          "run": "node scripts/validate-imports.js"
+        },
+        {
+          "name": "Report diagnostics",
+          "run": "node scripts/report-diagnostics.js"
+        }
+      ]
+    }
+  }
+}
