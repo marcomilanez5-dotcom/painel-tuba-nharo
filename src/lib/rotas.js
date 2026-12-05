@@ -51,3 +51,8 @@ export function podeAcessarMarketing(role) {
   const r = normalizarRole(role)
   return r === 'presidencia' || r === 'marketing'
 }
+
+export function podeAcessarPatrimonio(role) {
+  const r = normalizarRole(role)
+  return r === 'presidencia' || r === 'patrimonio'
+}

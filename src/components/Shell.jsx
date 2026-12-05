@@ -72,6 +72,7 @@ function rotuloRole(role) {
   if (r === 'presidencia') return 'Presidência'
   if (r === 'vendedor') return 'Vendedor'
   if (r === 'financeiro') return 'Financeiro'
+  if (r === 'patrimonio') return 'Patrimônio'
   if (!r) return 'Usuário'
   return r.charAt(0).toUpperCase() + r.slice(1)
 }

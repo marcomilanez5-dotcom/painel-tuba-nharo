@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
 import { DataProvider } from './context/DataContext'
-import { Destino, Protegida, SoPresidencia, SoPDV, SoDiretoria, SoFinanceiro, SoProdutosConsulta, SoPresidenciaOuProdutos, SoPresidenciaOuEsportes, SoPresidenciaOuEventos, SoPresidenciaOuPatrocinios, SoPresidenciaOuSecretaria, SoPresidenciaOuMarketing } from './components/Guards'
+import { Destino, Protegida, SoPresidencia, SoPDV, SoDiretoria, SoFinanceiro, SoProdutosConsulta, SoPresidenciaOuProdutos, SoPresidenciaOuEsportes, SoPresidenciaOuEventos, SoPresidenciaOuPatrocinios, SoPresidenciaOuSecretaria, SoPresidenciaOuMarketing, SoPresidenciaOuPatrimonio } from './components/Guards'
 import AppShell from './components/Shell'
 import Login from './pages/Login'
 import RedefinirSenha from './pages/RedefinirSenha'
@@ -21,6 +21,7 @@ import Esportes from './pages/Esportes'
 import Eventos from './pages/Eventos'
 import SimuladorBreakEven from './pages/SimuladorBreakEven'
 import Patrocinios from './pages/Patrocinios'
+import Patrimonio from './pages/Patrimonio'
 import Secretaria from './pages/Secretaria'
 import NovaAta from './pages/NovaAta'
 import EditarAta from './pages/EditarAta'
@@ -95,6 +96,10 @@ export default function App() {
 
                 <Route element={<SoPresidenciaOuMarketing />}>
                   <Route path="/admin/d/marketing" element={<Marketing />} />
+                </Route>
+
+                <Route element={<SoPresidenciaOuPatrimonio />}>
+                  <Route path="/admin/d/patrimonio" element={<Patrimonio />} />
                 </Route>
 
                 <Route element={<SoDiretoria />}>

@@ -7,6 +7,7 @@ import {
   Megaphone,
   FileText,
   Handshake,
+  Boxes,
 } from 'lucide-react'
 
 /**
@@ -100,6 +101,17 @@ export const DIRETORIAS = [
       'Carteira de patrocinadores',
       'Cotas, valores e vigência',
       'Entrega de contrapartidas',
+    ],
+  },
+  {
+    slug: 'patrimonio',
+    nome: 'Patrimônio',
+    Icon: Boxes,
+    resumo: 'Bens, localização, estado e movimentações.',
+    itens: [
+      'Cadastro de itens e categorias',
+      'Empréstimos, devoluções e baixas',
+      'Histórico e consulta de patrimônio',
     ],
   },
 ]

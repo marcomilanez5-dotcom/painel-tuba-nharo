@@ -15,12 +15,14 @@ export default function ModalPrimeiroAcesso() {
   const [showConfirmar, setShowConfirmar] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  const [info, setInfo] = useState('')
 
   if (!profile?.primeiro_acesso) return null
 
   const onSubmit = async (e) => {
     e.preventDefault()
     setErro('')
+    setInfo('')
 
     const nomeLimpo = String(nome || '').trim()
     const emailLimpo = String(novoEmail || '').trim().toLowerCase()
@@ -31,7 +33,11 @@ export default function ModalPrimeiroAcesso() {
 
     setSalvando(true)
     try {
-      await concluirPrimeiroAcesso({ nome: nomeLimpo, novoEmail: emailLimpo, novaSenha })
+      const result = await concluirPrimeiroAcesso({ nome: nomeLimpo, novoEmail: emailLimpo, novaSenha })
+      if (result?.pendingEmailConfirmation) {
+        setInfo(result.message || 'Enviamos um link de confirmação para o novo e-mail. Confirme-o para concluir o primeiro acesso.')
+        return
+      }
       push('Acesso ativado com sucesso! Bem-vindo(a) à gestão da Tubá-Nharô.')
     } catch (err) {
       console.error('Erro no primeiro acesso:', err)
@@ -65,6 +71,11 @@ export default function ModalPrimeiroAcesso() {
         {erro && (
           <div className="mt-4 border border-danger/35 bg-danger/10 px-3 py-2.5 text-[12px] text-danger">
             {erro}
+          </div>
+        )}
+        {info && (
+          <div className="mt-4 border border-brand/35 bg-brand/10 px-3 py-2.5 text-[12px] text-brand">
+            {info}
           </div>
         )}
 

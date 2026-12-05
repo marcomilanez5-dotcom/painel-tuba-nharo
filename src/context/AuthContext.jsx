@@ -123,28 +123,58 @@ export const AuthProvider = ({ children }) => {
     const { data: authData, error: authError } = await supabase.auth.updateUser({ email, password })
     if (authError) {
       console.error('Erro ao atualizar auth no primeiro acesso:', authError)
-      throw authError
+      throw new Error(authError.message || 'Não foi possível atualizar seu acesso.')
     }
 
     const userId = authData?.user?.id || user?.id
     if (!userId) throw new Error('Sessão inválida. Faça login novamente.')
 
-    const { data: profileData, error: profileError } = await supabase
+    const currentEmail = String(user?.email || profile?.email || '').trim().toLowerCase()
+    const emailPendenteConfirmacao = !!(authData?.user?.new_email) || (email !== currentEmail && String(authData?.user?.email || '').toLowerCase() !== email)
+
+    const profilePatch = emailPendenteConfirmacao
+      ? { name }
+      : { name, email, primeiro_acesso: false }
+
+    const { error: profileError } = await supabase
       .from('profiles')
-      .update({ name, email, primeiro_acesso: false })
+      .update(profilePatch)
       .eq('id', userId)
-      .select('*')
-      .single()
 
     if (profileError) {
       console.error('Erro ao atualizar profile no primeiro acesso:', profileError)
-      throw profileError
+      throw new Error(profileError.message || 'Não foi possível salvar seu perfil.')
     }
 
-    const normalized = { ...profileData, nome: profileData.nome ?? profileData.name }
-    setProfile(normalized)
+    const { data: profileData, error: readError } = await supabase
+      .from('profiles')
+      .select('id, name, role, email, primeiro_acesso')
+      .eq('id', userId)
+      .maybeSingle()
+
+    if (readError) {
+      console.error('Erro ao ler profile após primeiro acesso:', readError)
+      throw new Error(readError.message || 'Perfil atualizado, mas não foi possível recarregar seus dados.')
+    }
+
+    if (profileData) {
+      const normalized = { ...profileData, nome: profileData.name ?? profileData.nome }
+      setProfile(normalized)
+    } else {
+      setProfile((prev) => prev ? { ...prev, ...profilePatch, nome: name } : prev)
+    }
+
     if (authData?.user) setUser(authData.user)
-    return { success: true, profile: normalized }
+
+    if (emailPendenteConfirmacao) {
+      return {
+        success: false,
+        pendingEmailConfirmation: true,
+        message: 'Enviamos um link de confirmação para o novo e-mail. Confirme-o para concluir o primeiro acesso. Sua senha já foi atualizada.',
+      }
+    }
+
+    return { success: true, profile: profileData ? { ...profileData, nome: profileData.name ?? profileData.nome } : null }
   }
 
   return (
