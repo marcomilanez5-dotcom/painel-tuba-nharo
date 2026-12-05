@@ -6,6 +6,7 @@ import { Destino, Protegida, SoPresidencia, SoPDV, SoDiretoria, SoFinanceiro, So
 import AppShell from './components/Shell'
 import Login from './pages/Login'
 import RedefinirSenha from './pages/RedefinirSenha'
+import TermosPrivacidade from './pages/TermosPrivacidade'
 import PDV from './pages/PDV'
 import Admin from './pages/Admin'
 import Vendas from './pages/Vendas'
@@ -40,6 +41,7 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/redefinir-senha" element={<RedefinirSenha />} />
+            <Route path="/termos" element={<TermosPrivacidade />} />
 
             <Route element={<Protegida />}>
               <Route

@@ -13,6 +13,7 @@ export default function ModalPrimeiroAcesso() {
   const [confirmarSenha, setConfirmarSenha] = useState('')
   const [showSenha, setShowSenha] = useState(false)
   const [showConfirmar, setShowConfirmar] = useState(false)
+  const [aceitouTermos, setAceitouTermos] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [info, setInfo] = useState('')
@@ -30,6 +31,7 @@ export default function ModalPrimeiroAcesso() {
     if (!emailLimpo) return setErro('Informe seu e-mail pessoal.')
     if (novaSenha.length < 6) return setErro('A nova senha deve ter pelo menos 6 caracteres.')
     if (novaSenha !== confirmarSenha) return setErro('As senhas não coincidem.')
+    if (!aceitouTermos) return setErro('Você precisa aceitar os Termos de Uso e Política de Privacidade para continuar.')
 
     setSalvando(true)
     try {
@@ -166,10 +168,32 @@ export default function ModalPrimeiroAcesso() {
             <span>Após salvar, seu e-mail e senha serão atualizados e este aviso não aparecerá novamente.</span>
           </div>
 
+          <label className="flex cursor-pointer items-start gap-3 border border-line/70 bg-ink/20 px-3 py-3 text-[12px] text-muted">
+            <input
+              type="checkbox"
+              checked={aceitouTermos}
+              onChange={(e) => setAceitouTermos(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#38b6ff]"
+              required
+            />
+            <span className="leading-relaxed">
+              Li e concordo com os{' '}
+              <a
+                href="/termos"
+                target="_blank"
+                rel="noreferrer noopener"
+                className="font-medium text-brand underline-offset-2 hover:underline"
+              >
+                Termos de Uso e Política de Privacidade da AAAMCTN
+              </a>{' '}
+              (link abrindo em nova aba).
+            </span>
+          </label>
+
           <button
             type="submit"
-            disabled={salvando}
-            className="press cut w-full bg-brand px-4 py-3 text-[13px] font-bold text-ink hover:bg-[#4cc1ff] disabled:opacity-60"
+            disabled={salvando || !aceitouTermos}
+            className="press cut w-full bg-brand px-4 py-3 text-[13px] font-bold text-ink hover:bg-[#4cc1ff] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {salvando ? 'Salvando...' : 'Salvar e Ativar Meu Acesso'}
           </button>
