@@ -1,0 +1,17 @@
+name: Keep Supabase Alive
+on:
+  schedule:
+    - cron: '17 6 * * *' # Roda todo dia às 06:17 UTC automaticamente
+  workflow_dispatch: # Permite rodar manualmente pelo GitHub
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Database
+        run: |
+          curl -sS -o /dev/null -w "%{http_code}" \
+            "https://nmfmpybxjpitteqhwqcy.supabase.co/rest/v1/products?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY"
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
