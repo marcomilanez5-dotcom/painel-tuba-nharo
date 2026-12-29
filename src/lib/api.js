@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from './supabase'
 import { TAMANHOS } from './demoData'
+import { friendlyError } from './errors'
 
 /* ------------------------------------------------------------------ */
 /* Leitura                                                             */
@@ -18,8 +19,10 @@ export async function buscarPerfil(userId) {
     .eq('id', userId)
     .maybeSingle()
   if (error) {
-    console.error('Erro detalhado Supabase [profiles.select(id,name,role,email,primeiro_acesso)]:', error)
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível carregar seu perfil. Tente novamente.',
+      context: 'profiles.select',
+    })
   }
   if (!data) return null
   return { ...data, nome: data.name ?? data.nome }
@@ -39,12 +42,11 @@ export async function provisionarPerfil({ userId, email, name, role }) {
   }
   const { data, error } = await supabase.rpc('provisionar_perfil', payload)
   if (error) {
-    console.error('Erro detalhado Supabase [provisionar_perfil]:', {
-      code: error.code,
-      message: error.message,
-      details: error.details,
+    throw friendlyError(error, {
+      fallback: 'Não foi possível provisionar o perfil. Tente novamente.',
+      permission: 'Somente a presidência pode criar ou atualizar perfis.',
+      context: 'provisionar_perfil',
     })
-    throw new Error(error.message || 'Não foi possível provisionar o perfil.')
   }
   const row = Array.isArray(data) ? data[0] : data
   return row ? { ...row, nome: row.name ?? row.nome } : null
@@ -58,8 +60,10 @@ export async function buscarProdutos() {
   let { data, error } = await supabase.from('products').select('*')
 
   if (error) {
-    console.error('Erro detalhado Supabase [products.select(*)]:', error)
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível carregar os produtos. Tente novamente.',
+      context: 'products.select',
+    })
   }
 
   console.log('[diagnóstico] products retornados:', Array.isArray(data) ? data.length : 0)
@@ -137,8 +141,10 @@ export async function buscarVendas(limite = 60) {
     .order('created_at', { ascending: false })
     .limit(limite)
   if (error) {
-    console.error('Erro detalhado Supabase [sales.select]:', error)
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível carregar as vendas. Tente novamente.',
+      context: 'sales.select',
+    })
   }
 
   return (data ?? []).map((v) => ({
@@ -204,8 +210,10 @@ export async function registrarVenda({ itens, formaPagamento, sellerName = null,
     .maybeSingle()
 
   if (profileError) {
-    console.error('Erro ao carregar perfil para venda', { userId, code: profileError.code, message: profileError.message })
-    throw new Error('Não foi possível carregar seu perfil. Tente novamente.')
+    throw friendlyError(profileError, {
+      fallback: 'Não foi possível carregar seu perfil. Tente novamente.',
+      context: 'registrar_venda/perfil',
+    })
   }
 
   // sellerName explícito vem do fluxo PIN validado por RPC (validar_vendedor_pin).
@@ -268,17 +276,22 @@ export async function registrarVenda({ itens, formaPagamento, sellerName = null,
   const { data, error } = await supabase.rpc('registrar_venda', payload)
 
   if (error) {
+    const mensagem = String(error.message || '')
     console.error('Erro detalhado Supabase [registrar_venda]:', {
       code: error.code,
       message: error.message,
       details: error.details,
       hint: error.hint,
     })
-    const mensagem = String(error.message || '')
-    if (mensagem.toLowerCase().includes('estoque') || mensagem.toLowerCase().includes('stock')) {
+    if (/estoque|stock/i.test(mensagem)) {
       throw new Error('O estoque mudou enquanto você vendia. Atualize o catálogo e tente de novo.')
     }
-    throw new Error(mensagem || 'Não foi possível registrar a venda.')
+    throw friendlyError(error, {
+      fallback: 'Não foi possível registrar a venda. Tente novamente.',
+      permission: 'Você não tem permissão para registrar vendas.',
+      context: 'registrar_venda',
+      log: false,
+    })
   }
   return data
 }
@@ -420,11 +433,13 @@ export async function listarFornecedores() {
   const { data, error } = await supabase.from('suppliers').select('*').order('name', { ascending: true })
   if (error) {
     if (tabelaAusente(error, 'suppliers')) {
-      console.warn('[Produtos] Tabela public.suppliers ausente. Aplique supabase/migrations/20260526_create_suppliers_product_quotes.sql.')
+      console.warn('[Produtos] Tabela public.suppliers ausente no ambiente atual.')
       return []
     }
-    console.error('Erro detalhado Supabase [suppliers.select(*)]:', error)
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível carregar os fornecedores. Tente novamente.',
+      context: 'suppliers.select',
+    })
   }
   return (data ?? []).map((s) => ({
     id: s.id,
@@ -452,9 +467,11 @@ export async function salvarFornecedor(fornecedor) {
     : supabase.from('suppliers').insert(payload).select('*').single()
   const { data, error } = await query
   if (error) {
-    console.error('Erro detalhado Supabase [salvarFornecedor]:', error)
-    if (tabelaAusente(error, 'suppliers')) throw new Error('Tabela de fornecedores ausente no Supabase. Aplique a migração SQL de fornecedores/cotações.')
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível salvar o fornecedor. Tente novamente.',
+      permission: 'Sem permissão para gerenciar fornecedores.',
+      context: 'salvarFornecedor',
+    })
   }
   return data
 }
@@ -463,9 +480,12 @@ export async function excluirFornecedor(id) {
   garantirSupabase()
   const { error } = await supabase.from('suppliers').delete().eq('id', id)
   if (error) {
-    console.error('Erro detalhado Supabase [excluirFornecedor]:', error)
-    if (tabelaAusente(error, 'suppliers')) throw new Error('Tabela de fornecedores ausente no Supabase. Aplique a migração SQL.')
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível excluir o fornecedor. Tente novamente.',
+      permission: 'Sem permissão para gerenciar fornecedores.',
+      foreignKey: 'Não é possível excluir o fornecedor porque há produtos ou cotações vinculados.',
+      context: 'excluirFornecedor',
+    })
   }
 }
 
@@ -479,11 +499,13 @@ export async function listarCotacoes(productId) {
   const { data, error } = await query
   if (error) {
     if (tabelaAusente(error, 'product_quotes') || tabelaAusente(error, 'suppliers')) {
-      console.warn('[Produtos] Tabela de cotações/fornecedores ausente. Aplique a migração SQL.')
+      console.warn('[Produtos] Tabela de cotações/fornecedores ausente no ambiente atual.')
       return []
     }
-    console.error('Erro detalhado Supabase [product_quotes.select]:', error)
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível carregar as cotações. Tente novamente.',
+      context: 'product_quotes.select',
+    })
   }
   return (data ?? []).map((c) => ({
     id: c.id,
@@ -522,9 +544,11 @@ export async function salvarCotacao(cotacao) {
     : supabase.from('product_quotes').insert(payload).select('*').single()
   const { data, error } = await query
   if (error) {
-    console.error('Erro detalhado Supabase [salvarCotacao]:', error)
-    if (tabelaAusente(error, 'product_quotes')) throw new Error('Tabela de cotações ausente no Supabase. Aplique a migração SQL.')
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível salvar a cotação. Tente novamente.',
+      permission: 'Sem permissão para gerenciar cotações.',
+      context: 'salvarCotacao',
+    })
   }
   return data
 }
@@ -533,9 +557,11 @@ export async function excluirCotacao(id) {
   garantirSupabase()
   const { error } = await supabase.from('product_quotes').delete().eq('id', id)
   if (error) {
-    console.error('Erro detalhado Supabase [excluirCotacao]:', error)
-    if (tabelaAusente(error, 'product_quotes')) throw new Error('Tabela de cotações ausente no Supabase. Aplique a migração SQL.')
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível excluir a cotação. Tente novamente.',
+      permission: 'Sem permissão para gerenciar cotações.',
+      context: 'excluirCotacao',
+    })
   }
 }
 
@@ -551,6 +577,7 @@ export async function salvarProduto(produto) {
     cost_price: costPrice,
     description: produto.description?.trim() || null,
     image_url: produto.image_url?.trim() || null,
+    fornecedor_id: produto.fornecedor_id || null,
     ativo: produto.ativo !== false,
   }
 
@@ -560,8 +587,11 @@ export async function salvarProduto(produto) {
   const { data, error } = await query
 
   if (error) {
-    console.error('Erro detalhado Supabase [salvarProduto]:', error)
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível salvar o produto. Tente novamente.',
+      permission: 'Sem permissão para gerenciar produtos.',
+      context: 'salvarProduto',
+    })
   }
 
   return normalizarProduto(data)
@@ -583,8 +613,11 @@ export async function salvarVariantes(productId, variantes) {
     .select('id')
     .eq('product_id', productId)
   if (erroExistentes) {
-    console.error('Erro detalhado Supabase [variants.select ids]:', erroExistentes)
-    throw erroExistentes
+    throw friendlyError(erroExistentes, {
+      fallback: 'Não foi possível carregar as variantes do produto. Tente novamente.',
+      permission: 'Sem permissão para gerenciar produtos.',
+      context: 'variants.select',
+    })
   }
 
   const idsDesejados = new Set(desejadas.filter((v) => v.id).map((v) => v.id))
@@ -592,8 +625,12 @@ export async function salvarVariantes(productId, variantes) {
   if (paraRemover.length) {
     const { error } = await supabase.from('product_variants').delete().in('id', paraRemover)
     if (error) {
-      console.error('Erro detalhado Supabase [variants.delete]:', error)
-      throw error
+      throw friendlyError(error, {
+        fallback: 'Não foi possível remover as variantes do produto. Tente novamente.',
+        permission: 'Sem permissão para gerenciar produtos.',
+        foreignKey: 'Não é possível remover esta variante porque ela já foi usada em vendas.',
+        context: 'variants.delete',
+      })
     }
   }
 
@@ -604,8 +641,11 @@ export async function salvarVariantes(productId, variantes) {
       : supabase.from('product_variants').insert(payload)
     const { error } = await query
     if (error) {
-      console.error('Erro detalhado Supabase [salvarVariante]:', error)
-      throw error
+      throw friendlyError(error, {
+        fallback: 'Não foi possível salvar as variantes do produto. Tente novamente.',
+        permission: 'Sem permissão para gerenciar produtos.',
+        context: 'salvarVariante',
+      })
     }
   }
 }
@@ -615,8 +655,11 @@ export async function excluirProduto(productId) {
   // Não remove do banco: arquiva/oculta para preservar histórico de vendas.
   const { error } = await supabase.from('products').update({ ativo: false }).eq('id', productId)
   if (error) {
-    console.error('Erro detalhado Supabase [arquivarProduto]:', error)
-    throw error
+    throw friendlyError(error, {
+      fallback: 'Não foi possível arquivar o produto. Tente novamente.',
+      permission: 'Sem permissão para gerenciar produtos.',
+      context: 'arquivarProduto',
+    })
   }
 }
 
@@ -627,12 +670,15 @@ export async function excluirProduto(productId) {
 
 export async function validarVendedorPin(pin) {
   garantirSupabase()
-  const clean = String(pin ?? '').replace(/D/g, '').slice(0, 4)
+  const clean = String(pin ?? '').replace(/\D/g, '').slice(0, 4)
   if (clean.length !== 4) throw new Error('Informe o PIN de 4 dígitos.')
   const { data, error } = await supabase.rpc('validar_vendedor_pin', { p_pin: clean })
   if (error) {
-    console.error('Erro detalhado Supabase [validar_vendedor_pin]:', error)
-    throw new Error(error.message || 'Não foi possível validar o PIN.')
+    throw friendlyError(error, {
+      fallback: 'Não foi possível validar o PIN. Tente novamente.',
+      permission: 'Sem permissão para validar PIN de vendedor.',
+      context: 'validar_vendedor_pin',
+    })
   }
   // Contrato flexível: pode retornar {id,name,active,...} ou array/table.
   const row = Array.isArray(data) ? data[0] : data
@@ -652,9 +698,11 @@ export async function listarSellersPin() {
     .select('*')
     .order('name', { ascending: true })
   if (error) {
-    console.error('Erro detalhado Supabase [listarSellersPin]:', error)
-    if (tabelaAusente(error, 'sellers_pin')) throw new Error('Tabela sellers_pin ausente. Aplique a migração SQL.')
-    throw new Error(error.message || 'Não foi possível carregar vendedores.')
+    throw friendlyError(error, {
+      fallback: 'Não foi possível carregar os vendedores. Tente novamente.',
+      permission: 'Sem permissão para acessar vendedores.',
+      context: 'listarSellersPin',
+    })
   }
   return (data ?? []).map((r) => ({
     ...r,
@@ -669,15 +717,19 @@ export async function criarSellerPin({ name, pin }) {
   garantirSupabase()
   const payload = {
     name: String(name ?? '').trim(),
-    pin: String(pin ?? '').replace(/D/g, '').slice(0, 4),
+    pin: String(pin ?? '').replace(/\D/g, '').slice(0, 4),
     active: true,
   }
   if (!payload.name) throw new Error('Nome é obrigatório.')
   if (payload.pin.length !== 4) throw new Error('PIN deve ter 4 dígitos.')
   const { data, error } = await supabase.from('sellers_pin').insert(payload).select('*').single()
   if (error) {
-    console.error('Erro detalhado Supabase [criarSellerPin]:', error)
-    throw new Error(error.message || 'Não foi possível criar vendedor.')
+    throw friendlyError(error, {
+      fallback: 'Não foi possível criar o vendedor. Tente novamente.',
+      permission: 'Sem permissão para gerenciar vendedores.',
+      unique: 'Já existe um vendedor cadastrado com esse PIN.',
+      context: 'criarSellerPin',
+    })
   }
   return data
 }
@@ -687,15 +739,20 @@ export async function atualizarSellerPin(id, { name, pin, active }) {
   const payload = {}
   if (name !== undefined) payload.name = String(name ?? '').trim()
   if (pin !== undefined) {
-    const clean = String(pin ?? '').replace(/D/g, '').slice(0, 4)
+    const clean = String(pin ?? '').replace(/\D/g, '').slice(0, 4)
     if (clean.length !== 4) throw new Error('PIN deve ter 4 dígitos.')
     payload.pin = clean
   }
   if (active !== undefined) payload.active = !!active
   const { data, error } = await supabase.from('sellers_pin').update(payload).eq('id', id).select('*').single()
   if (error) {
-    console.error('Erro detalhado Supabase [atualizarSellerPin]:', error)
-    throw new Error(error.message || 'Não foi possível atualizar vendedor.')
+    throw friendlyError(error, {
+      fallback: 'Não foi possível atualizar o vendedor. Tente novamente.',
+      permission: 'Sem permissão para gerenciar vendedores.',
+      unique: 'Já existe um vendedor cadastrado com esse PIN.',
+      notFound: 'Vendedor não encontrado.',
+      context: 'atualizarSellerPin',
+    })
   }
   return data
 }
@@ -740,8 +797,11 @@ export async function buscarRankingVendas(periodo = 'mes') {
     error = res2.error
   }
   if (error) {
-    console.error('Erro detalhado Supabase [buscarRankingVendas]:', error)
-    throw new Error(error.message || 'Não foi possível carregar ranking.')
+    throw friendlyError(error, {
+      fallback: 'Não foi possível carregar o ranking. Tente novamente.',
+      permission: 'Sem permissão para acessar o ranking.',
+      context: 'buscarRankingVendas',
+    })
   }
 
   const map = new Map()

@@ -1,20 +1,23 @@
 import { supabase, isSupabaseConfigured } from './supabase'
+import { friendlyError } from './errors'
 
 function garantir() {
   if (!isSupabaseConfigured || !supabase) throw new Error('Supabase não configurado.')
 }
 function msgErro(error, fallback) {
-  console.error('[marketingApi]', error)
-  const msg = String(error?.message || '')
-  if (/row-level security|permission denied/i.test(msg)) return new Error('Sem permissão para acessar Marketing.')
-  if (/failed to fetch|network|load failed/i.test(msg)) return new Error('Falha de conexão com o Supabase.')
-  return new Error(error?.message || fallback)
+  return friendlyError(error, {
+    fallback,
+    permission: 'Sem permissão para acessar Marketing.',
+    context: 'marketingApi',
+  })
 }
 const clean = (v) => String(v ?? '').trim()
 
 const STATUS = new Set(['IDEIA', 'EM_PRODUCAO', 'APROVACAO', 'AGENDADO', 'POSTADO'])
-const FORMATS = new Set(['REELS', 'CARROSSEL', 'FEED', 'STORIES'])
-const MEDIA_CATS = new Set(['DRIVE_FOTOS', 'LOGOS_VETOR', 'DOCUMENTOS', 'OUTRO'])
+// Inclui valores legados aceitos pelo banco para não alterar silenciosamente
+// o formato/categoria ao editar registros antigos.
+const FORMATS = new Set(['REELS', 'CARROSSEL', 'FEED', 'FEED_FOTO', 'STORIES'])
+const MEDIA_CATS = new Set(['DRIVE_FOTOS', 'LOGOS_ARTES', 'LOGOS_VETOR', 'DOCUMENTOS', 'OUTROS', 'OUTRO'])
 
 export async function listarPosts() {
   garantir()

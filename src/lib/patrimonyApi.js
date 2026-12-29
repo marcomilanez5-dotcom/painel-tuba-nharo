@@ -1,17 +1,20 @@
 import { supabase, isSupabaseConfigured } from './supabase'
+import { friendlyError } from './errors'
 
 function garantir() {
   if (!isSupabaseConfigured || !supabase) throw new Error('Supabase não configurado.')
 }
 function msgErro(error, fallback) {
-  console.error('[patrimonyApi]', error)
   const msg = String(error?.message || '')
-  if (/row-level security|permission denied|42501/i.test(msg)) return new Error('Sem permissão para esta ação de patrimônio.')
-  if (/failed to fetch|network|load failed/i.test(msg)) return new Error('Falha de conexão com o Supabase.')
-  if (/patrimony_items_quantity_available_non_negative|patrimony_items_quantity_available_lte_total|patrimony_items_quantity_total_non_negative/i.test(msg)) {
+  if (/check constraint/i.test(msg) && /quantity/i.test(msg)) {
+    console.error('[patrimonyApi] Erro técnico:', { code: error?.code, message: msg })
     return new Error('Quantidade inválida: disponível não pode ser negativa nem maior que o total.')
   }
-  return new Error(error?.message || fallback)
+  return friendlyError(error, {
+    fallback,
+    permission: 'Sem permissão para esta ação de patrimônio.',
+    context: 'patrimonyApi',
+  })
 }
 const clean = (v) => String(v ?? '').trim()
 const num = (v, def = 0) => { const n = Number(v); return Number.isFinite(n) ? n : def }

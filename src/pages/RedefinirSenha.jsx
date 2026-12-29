@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Lock, AlertCircle, CheckCircle2, Eye, EyeOff, ArrowLeft } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { friendlyAuthError } from '../lib/errors'
 
 export default function RedefinirSenha() {
   const navigate = useNavigate()
@@ -68,8 +69,8 @@ export default function RedefinirSenha() {
       try { await supabase.auth.signOut() } catch {}
       setTimeout(() => navigate('/login', { replace: true }), 1800)
     } catch (err) {
-      console.error('Erro ao redefinir senha:', err)
-      setMsg({ type: 'erro', text: err?.message || 'Não foi possível redefinir a senha. O link pode ter expirado.' })
+      const amigavel = friendlyAuthError(err, 'Não foi possível redefinir a senha. O link pode ter expirado.')
+      setMsg({ type: 'erro', text: amigavel.message })
     } finally {
       setLoading(false)
     }

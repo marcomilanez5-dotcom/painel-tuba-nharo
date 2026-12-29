@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase'
+import { friendlyError } from './errors'
 
 /* ------------------------------------------------------------------ */
 /* Utilitários                                                         */
@@ -9,28 +10,13 @@ function garantirSupabase() {
 }
 
 function msgErro(error, fallback = 'Erro ao acessar o financeiro.') {
-  console.error('Erro detalhado Supabase [financeApi]:', {
-    code: error?.code,
-    message: error?.message,
-    details: error?.details,
-    hint: error?.hint,
+  // Mensagens de negócio de triggers/RPCs (ex.: "Período fechado...",
+  // "Lançamento confirmado...") são preservadas pelo friendlyError.
+  return friendlyError(error, {
+    fallback,
+    permission: 'Você não tem permissão para esta ação no financeiro.',
+    context: 'financeApi',
   })
-  const code = String(error?.code || '')
-  const msg = String(error?.message || '')
-
-  if (code === '42501' || /row-level security|permission denied/i.test(msg)) {
-    return new Error('Você não tem permissão para esta ação no financeiro.')
-  }
-  if (/período fechado/i.test(msg)) {
-    return new Error(msg)
-  }
-  if (/confirmado/i.test(msg)) {
-    return new Error(msg)
-  }
-  if (/failed to fetch|network|load failed/i.test(msg)) {
-    return new Error('Falha de conexão com o Supabase. Verifique sua internet.')
-  }
-  return new Error(msg || fallback)
 }
 
 export function emitirAtualizacaoFinanceira() {

@@ -1,14 +1,15 @@
 import { supabase, isSupabaseConfigured } from './supabase'
+import { friendlyError } from './errors'
 
 function garantir() {
   if (!isSupabaseConfigured || !supabase) throw new Error('Supabase não configurado.')
 }
 function msgErro(error, fallback) {
-  console.error('[secretariaApi]', error)
-  const msg = String(error?.message || '')
-  if (/row-level security|permission denied/i.test(msg)) return new Error('Sem permissão para acessar Secretaria.')
-  if (/failed to fetch|network|load failed/i.test(msg)) return new Error('Falha de conexão com o Supabase.')
-  return new Error(error?.message || fallback)
+  return friendlyError(error, {
+    fallback,
+    permission: 'Sem permissão para acessar Secretaria.',
+    context: 'secretariaApi',
+  })
 }
 const num = (v, def = 0) => { const n = Number(v); return Number.isFinite(n) ? n : def }
 const clean = (v) => String(v ?? '').trim()

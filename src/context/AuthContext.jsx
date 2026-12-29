@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
+import { friendlyError, friendlyAuthError } from '../lib/errors'
 
 const AuthContext = createContext({})
 
@@ -81,8 +82,7 @@ export const AuthProvider = ({ children }) => {
     })
 
     if (error) {
-      console.error('Erro detalhado:', error)
-      throw error
+      throw friendlyAuthError(error, 'Não foi possível entrar. Verifique seus dados e tente novamente.')
     }
 
     let nextProfile = profile
@@ -122,8 +122,7 @@ export const AuthProvider = ({ children }) => {
 
     const { data: authData, error: authError } = await supabase.auth.updateUser({ email, password })
     if (authError) {
-      console.error('Erro ao atualizar auth no primeiro acesso:', authError)
-      throw new Error(authError.message || 'Não foi possível atualizar seu acesso.')
+      throw friendlyAuthError(authError, 'Não foi possível atualizar seu acesso. Tente novamente.')
     }
 
     const userId = authData?.user?.id || user?.id
@@ -142,8 +141,11 @@ export const AuthProvider = ({ children }) => {
       .eq('id', userId)
 
     if (profileError) {
-      console.error('Erro ao atualizar profile no primeiro acesso:', profileError)
-      throw new Error(profileError.message || 'Não foi possível salvar seu perfil.')
+      throw friendlyError(profileError, {
+        fallback: 'Não foi possível salvar seu perfil. Tente novamente.',
+        permission: 'Você não tem permissão para atualizar seu perfil.',
+        context: 'primeiro_acesso/profile',
+      })
     }
 
     const { data: profileData, error: readError } = await supabase
@@ -153,8 +155,10 @@ export const AuthProvider = ({ children }) => {
       .maybeSingle()
 
     if (readError) {
-      console.error('Erro ao ler profile após primeiro acesso:', readError)
-      throw new Error(readError.message || 'Perfil atualizado, mas não foi possível recarregar seus dados.')
+      throw friendlyError(readError, {
+        fallback: 'Perfil atualizado, mas não foi possível recarregar seus dados. Entre novamente.',
+        context: 'primeiro_acesso/read',
+      })
     }
 
     if (profileData) {

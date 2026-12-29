@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { destinoPorPerfil } from '../lib/rotas'
 import { supabase } from '../lib/supabase'
+import { friendlyAuthError, friendlyError } from '../lib/errors'
 import { Lock, Mail, AlertCircle, Eye, EyeOff, X, CheckCircle2 } from 'lucide-react'
 
 export default function Login() {
@@ -49,8 +50,8 @@ export default function Login() {
         text: 'Se o e-mail estiver cadastrado, você receberá um link de recuperação em instantes.',
       })
     } catch (err) {
-      console.error('Erro ao enviar recuperação de senha:', err)
-      setRecMsg({ type: 'erro', text: err?.message || 'Não foi possível enviar o link de recuperação.' })
+      const amigavel = friendlyAuthError(err, 'Não foi possível enviar o link de recuperação.')
+      setRecMsg({ type: 'erro', text: amigavel.message })
     } finally {
       setRecLoading(false)
     }
@@ -72,8 +73,8 @@ export default function Login() {
       const profile = result?.profile || { role: result?.role }
       navigate(destinoPorPerfil(profile), { replace: true })
     } catch (err) {
-      console.error('Erro detalhado:', err)
-      setError(err.message || 'Erro ao conectar. Verifique seus dados.')
+      const amigavel = friendlyError(err, { fallback: 'Erro ao conectar. Verifique seus dados.' })
+      setError(amigavel.message)
     } finally {
       setLoading(false)
     }

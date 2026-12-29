@@ -1,12 +1,16 @@
 import { supabase, isSupabaseConfigured } from './supabase'
+import { friendlyError } from './errors'
 
 function garantir() {
   if (!isSupabaseConfigured || !supabase) throw new Error('Supabase não configurado.')
 }
 
 function msgErro(error, fallback) {
-  console.error('[sportsApi]', error)
-  return new Error(error?.message || fallback)
+  return friendlyError(error, {
+    fallback,
+    permission: 'Sem permissão para acessar Esportes.',
+    context: 'sportsApi',
+  })
 }
 
 const num = (v, def = 0) => {

@@ -1,11 +1,15 @@
 import { supabase, isSupabaseConfigured } from './supabase'
+import { friendlyError } from './errors'
 
 function garantir() {
   if (!isSupabaseConfigured || !supabase) throw new Error('Supabase não configurado.')
 }
 function msgErro(error, fallback) {
-  console.error('[eventsApi]', error)
-  return new Error(error?.message || fallback)
+  return friendlyError(error, {
+    fallback,
+    permission: 'Sem permissão para acessar Eventos.',
+    context: 'eventsApi',
+  })
 }
 const num = (v, def = 0) => { const n = Number(v); return Number.isFinite(n) ? n : def }
 
