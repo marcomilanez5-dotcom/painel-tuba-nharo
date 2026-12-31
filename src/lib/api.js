@@ -761,6 +761,44 @@ export async function alternarStatusSellerPin(id, active) {
   return atualizarSellerPin(id, { active })
 }
 
+/* -------------------------------------------------------------------------- */
+/* Cancelamento de venda                                                      */
+/* -------------------------------------------------------------------------- */
+
+export async function cancelVenda(saleId, cancelReason = null) {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Supabase não configurado.')
+
+  const { data: authData, error: authError } = await supabase.auth.getUser()
+  const userId = authData?.user?.id
+  if (authError || !userId) throw new Error('Usuário não autenticado para cancelar venda.')
+
+  const cleanedReason = String(cancelReason ?? '').trim() || 'Cancelamento via interface'
+
+  const { data: result, error } = await supabase
+    .rpc('cancel_venda', {
+      p_sale_id: saleId,
+      p_cancel_reason: cleanedReason,
+      p_canceled_by: userId,
+    })
+
+  if (error) {
+    const mensagem = String(error.message || '')
+    console.error('Erro detalhado Supabase [cancelVenda]:', {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    })
+    throw friendlyError(error, {
+      fallback: 'Não foi possível cancelar a venda. Tente novamente.',
+      permission: 'Sem permissão para cancelar vendas.',
+      context: 'cancelVenda',
+      log: false,
+    })
+  }
+  return data
+}
+
 function inicioPeriodoRanking(periodo) {
   const now = new Date()
   if (periodo === 'semana') {
