@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import Brasao from '../components/Brasao'
 import { useToast } from '../context/ToastContext'
+import { useConfirm } from '../components/ConfirmDialog'
 import { brl, numero } from '../lib/format'
 import { listarSocios, upsertSociosNittio, normalizeWhatsapp, listarAtas, excluirAta, CARGOS_DIRETORIA } from '../lib/secretariaApi'
 import { listarContas, listarCategorias, criarLancamento } from '../lib/financeApi'
@@ -119,6 +120,7 @@ function StatusBadge({ status }) {
 
 export default function Secretaria() {
   const { push } = useToast()
+  const confirmar = useConfirm()
   const navigate = useNavigate()
   const location = useLocation()
   const fileRef = useRef(null)
@@ -241,7 +243,13 @@ export default function Secretaria() {
   }
 
   const removerAta = async (ata) => {
-    if (!confirm(`Excluir a ata "${ata.title}"?`)) return
+    const ok = await confirmar({
+      titulo: 'Excluir ata',
+      mensagem: `Excluir a ata "${ata.title}"?`,
+      detalhe: 'A chamada de presença vinculada também será excluída. Esta ação não pode ser desfeita.',
+      textoConfirmar: 'Excluir',
+    })
+    if (!ok) return
     try {
       await excluirAta(ata.id)
       push('Ata excluída.')

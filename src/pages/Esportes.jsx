@@ -5,6 +5,7 @@ import {
   BarChart3, Medal, Copy, Download, Printer,
 } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
+import { useConfirm } from '../components/ConfirmDialog'
 import { brl, numero } from '../lib/format'
 import {
   FASES, DISCOUNT_TYPES, COST_TYPES, calcularIntermed,
@@ -68,6 +69,7 @@ function emptyModality() {
 
 export default function Esportes() {
   const { push } = useToast()
+  const confirmar = useConfirm()
   const [tab, setTab] = useState('atletas')
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState('')
@@ -203,7 +205,13 @@ export default function Esportes() {
   }
 
   const removerMod = async (m) => {
-    if (!confirm(`Excluir modalidade "${m.name}"?`)) return
+    const ok = await confirmar({
+      titulo: 'Excluir modalidade',
+      mensagem: `Excluir a modalidade "${m.name}"?`,
+      detalhe: 'Atletas vinculados a ela deixam de tê-la no perfil.',
+      textoConfirmar: 'Excluir',
+    })
+    if (!ok) return
     try { await excluirModalidade(m.id); push('Modalidade excluída.'); await carregar() }
     catch (err) { push(err?.message || 'Erro ao excluir modalidade.', 'erro') }
   }
@@ -336,7 +344,13 @@ export default function Esportes() {
   }
 
   const removerSessao = async (id) => {
-    if (!confirm('Excluir esta sessão de treino?')) return
+    const ok = await confirmar({
+      titulo: 'Excluir sessão de chamada',
+      mensagem: 'Excluir esta sessão de treino?',
+      detalhe: 'As presenças marcadas nela também serão removidas.',
+      textoConfirmar: 'Excluir',
+    })
+    if (!ok) return
     try {
       await excluirSessaoTreino(id)
       setSessoes((prev) => prev.filter((s) => s.id !== id))

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Landmark, Plus, Pencil, Archive, RefreshCw, Wallet, X, Save, AlertTriangle } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
+import { useConfirm } from '../components/ConfirmDialog'
 import { brl } from '../lib/format'
 import { listarContas, listarSaldosContas, salvarConta, arquivarConta, reativarConta } from '../lib/financeApi'
 
@@ -48,6 +49,7 @@ function Modal({ titulo, onClose, children }) {
 
 export default function FinanceiroContas() {
   const { push } = useToast()
+  const confirmar = useConfirm()
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
   const [contas, setContas] = useState([])
@@ -104,7 +106,13 @@ export default function FinanceiroContas() {
   }
 
   const arquivar = async (conta) => {
-    if (!confirm(`Arquivar a conta "${conta.name}"? Contas com lançamentos não são excluídas; elas ficam inativas.`)) return
+    const ok = await confirmar({
+      titulo: 'Arquivar conta',
+      mensagem: `Arquivar a conta "${conta.name}"?`,
+      detalhe: 'Contas com lançamentos não são excluídas; elas ficam inativas.',
+      textoConfirmar: 'Arquivar',
+    })
+    if (!ok) return
     try {
       const res = await arquivarConta(conta.id)
       push(res?.hadEntries ? 'Conta arquivada (há lançamentos vinculados; histórico preservado).' : 'Conta arquivada.')

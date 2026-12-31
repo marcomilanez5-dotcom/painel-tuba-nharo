@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
+import { ConfirmProvider } from './components/ConfirmDialog'
 import { DataProvider } from './context/DataContext'
 import { Destino, Protegida, SoPresidencia, SoPDV, SoDiretoria, SoFinanceiro, SoProdutosConsulta, SoPresidenciaOuProdutos, SoPresidenciaOuEsportes, SoPresidenciaOuEventos, SoPresidenciaOuPatrocinios, SoPresidenciaOuSecretaria, SoPresidenciaOuMarketing, SoPresidenciaOuPatrimonio } from './components/Guards'
 import AppShell from './components/Shell'
@@ -37,6 +38,7 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
+        <ConfirmProvider>
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -114,6 +116,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
+        </ConfirmProvider>
       </ToastProvider>
     </AuthProvider>
   )

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Tags, Plus, Pencil, Archive, RefreshCw, X, Save, AlertTriangle } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
+import { useConfirm } from '../components/ConfirmDialog'
 import { listarCategorias, salvarCategoria, arquivarCategoria, reativarCategoria } from '../lib/financeApi'
 
 const KINDS = ['RECEITA', 'DESPESA', 'TRANSFERENCIA']
@@ -48,6 +49,7 @@ function KindBadge({ kind }) {
 
 export default function FinanceiroCategorias() {
   const { push } = useToast()
+  const confirmar = useConfirm()
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
   const [categorias, setCategorias] = useState([])
@@ -87,7 +89,13 @@ export default function FinanceiroCategorias() {
   }
 
   const arquivar = async (cat) => {
-    if (!confirm(`Arquivar a categoria "${cat.name}"? Categorias usadas em lançamentos serão preservadas e apenas inativadas.`)) return
+    const ok = await confirmar({
+      titulo: 'Arquivar categoria',
+      mensagem: `Arquivar a categoria "${cat.name}"?`,
+      detalhe: 'Categorias usadas em lançamentos serão preservadas e apenas inativadas.',
+      textoConfirmar: 'Arquivar',
+    })
+    if (!ok) return
     try {
       const res = await arquivarCategoria(cat.id)
       push(res?.hadEntries ? 'Categoria arquivada (há lançamentos vinculados; histórico preservado).' : 'Categoria arquivada.')

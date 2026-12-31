@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { useDados } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
+import { useConfirm } from '../components/ConfirmDialog'
 import { DEMO_MODE, supabase, isSupabaseConfigured } from '../lib/supabase'
 import {
   listarFornecedores, salvarFornecedor, excluirFornecedor,
@@ -365,6 +366,7 @@ function CotacoesPanel({ produto, fornecedores, onChanged }) {
 export default function Produtos() {
   const { produtos, recarregar } = useDados()
   const { push } = useToast()
+  const confirmar = useConfirm()
   const [busca, setBusca] = useState('')
   const [editando, setEditando] = useState(null)
   const [salvando, setSalvando] = useState(false)
@@ -408,7 +410,13 @@ export default function Produtos() {
 
   const remover = async (produto) => {
     if (DEMO_MODE) return push('Configure o Supabase para arquivar produtos.', 'erro')
-    if (!confirm(`Arquivar "${produto.nome}"? Ele sairá do catálogo, mas o histórico será preservado.`)) return
+    const ok = await confirmar({
+      titulo: 'Arquivar produto',
+      mensagem: `Arquivar "${produto.nome}"?`,
+      detalhe: 'Ele sairá do catálogo, mas o histórico será preservado.',
+      textoConfirmar: 'Arquivar',
+    })
+    if (!ok) return
     try { await excluirProduto(produto.id); push('Produto arquivado/oculto.'); await recarregar(true) }
     catch (e) { console.error(e); push(e.message || 'Erro ao arquivar produto.', 'erro') }
   }

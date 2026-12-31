@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Paperclip, Upload, Trash2, ExternalLink, RefreshCw, AlertTriangle, X, FileText, Image as ImageIcon } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
+import { useConfirm } from '../ConfirmDialog'
 import {
   listarAnexosLancamento,
   uploadAnexoLancamento,
@@ -35,6 +36,7 @@ function IconeArquivo({ mime }) {
 export default function AnexosLancamento({ entryId }) {
   const { profile } = useAuth()
   const { push } = useToast()
+  const confirmar = useConfirm()
   const [anexos, setAnexos] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
@@ -140,7 +142,13 @@ export default function AnexosLancamento({ entryId }) {
   }
 
   const excluir = async (anexo) => {
-    if (!confirm(`Excluir o comprovante "${anexo.file_name || 'arquivo'}"?`)) return
+    const ok = await confirmar({
+      titulo: 'Excluir comprovante',
+      mensagem: `Excluir o comprovante "${anexo.file_name || 'arquivo'}"?`,
+      detalhe: 'O arquivo será removido definitivamente do armazenamento.',
+      textoConfirmar: 'Excluir',
+    })
+    if (!ok) return
     setExcluindoId(anexo.id)
     setErro('')
     try {

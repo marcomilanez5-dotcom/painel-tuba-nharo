@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Boxes, Plus, Search, RefreshCw, Pencil, Archive, History, Package, ArrowRightLeft, Wrench, Undo2, Handshake, SlidersHorizontal, Eye } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
+import { useConfirm } from '../components/ConfirmDialog'
 import { friendlyError } from '../lib/errors'
 import {
   listarCategorias, salvarCategoria, listarItens, listarItensPublicos, salvarItem,
@@ -48,6 +49,7 @@ const MOV_VAZIA = { item_id: '', movement_type: 'EMPRESTIMO', quantity: 1, origi
 
 export default function Patrimonio() {
   const { push } = useToast()
+  const confirmar = useConfirm()
   const [tab, setTab] = useState('itens')
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState('')
@@ -64,6 +66,7 @@ export default function Patrimonio() {
   const [modalCat, setModalCat] = useState(null)
   const [modalMov, setModalMov] = useState(null)
   const [salvando, setSalvando] = useState(false)
+  const [baixandoId, setBaixandoId] = useState(null)
 
   const carregar = useCallback(async () => {
     setLoading(true)
@@ -151,13 +154,38 @@ export default function Patrimonio() {
     finally { setSalvando(false) }
   }
 
-  const arquivarItem = async (item) => {
-    if (!window.confirm(`Arquivar/baixar "${item.name}"? O item não será apagado fisicamente.`)) return
+  const baixarItem = async (item) => {
+    const ok = await confirmar({
+      titulo: 'Baixar item do patrimônio',
+      mensagem: `Baixar "${item.name}"${item.code ? ` (${item.code})` : ''}?`,
+      detalhe: 'O item não é apagado: a quantidade é baixada, ele fica inativo com estado "Baixado" e a baixa fica registrada no histórico de movimentações.',
+      textoConfirmar: 'Baixar',
+    })
+    if (!ok) return
+    setBaixandoId(item.id)
     try {
-      const saved = await salvarItem({ ...item, active: false, condition_state: 'BAIXADO', quantity_available: 0 })
-      setItens((prev) => prev.map((i) => i.id === saved.id ? saved : i))
-      push('Item arquivado/baixado.')
-    } catch (err) { push(friendlyError(err, { fallback: 'Erro ao arquivar item.', context: 'Patrimonio.arquivarItem' }).message, 'erro') }
+      const total = Number(item.quantity_total || 0)
+      let salvo
+      if (total > 0) {
+        // Baixa transacional via RPC: valida permissão/quantidade, registra a
+        // movimentação BAIXA e inativa o item quando a quantidade chega a zero.
+        salvo = await registrarMovimentacao({
+          item_id: item.id,
+          movement_type: 'BAIXA',
+          quantity: total,
+          origin_location: item.location || '',
+          reason: 'Baixa pela interface do painel',
+        })
+      } else {
+        // Item já sem quantidade: apenas inativa com estado BAIXADO.
+        salvo = await salvarItem({ ...item, active: false, condition_state: 'BAIXADO', quantity_available: 0 })
+      }
+      setItens((prev) => prev.map((i) => i.id === salvo.id ? salvo : i))
+      const novosMovs = await listarMovimentacoes().catch(() => null)
+      if (novosMovs) setMovs(novosMovs)
+      push('Item baixado com sucesso.')
+    } catch (err) { push(friendlyError(err, { fallback: 'Erro ao baixar item.', context: 'Patrimonio.baixarItem' }).message, 'erro') }
+    finally { setBaixandoId(null) }
   }
 
   const salvarMov = async (e) => {
