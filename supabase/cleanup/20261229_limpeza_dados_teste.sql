@@ -3,7 +3,10 @@
 -- Projeto Supabase: nmfmpybxjpitteqhwqcy (PRODUCTION)
 -- Criado em: 2026-12-29
 --
--- STATUS: RASCUNHO PARA APROVAÇÃO DO MARCO — NÃO EXECUTAR AINDA.
+-- STATUS: APROVADO PELO MARCO (com condições) — EXECUTADO EM 31/12/2026.
+-- Pré-requisito: snapshot lógico local das 28 tabelas afetadas (339 linhas)
+-- salvo em C:\Users\Usuario\AppData\Local\Temp\opencode\backup_pre_limpeza_20261231.json
+-- (o projeto está no plano Free, sem backups diários nem PITR no Supabase).
 --
 -- Escopo (dados claramente de teste):
 --   - Vendas de teste MUSE de 29/12/2026 (4 vendas de R$1,00) e seus itens;
@@ -13,7 +16,9 @@
 --     "teste", "teste produto");
 --   - Atletas/sessões/presenças antigas de teste e MUSE + modalidade MUSE;
 --   - Atas antigas de teste ("Teste", "Teste Reunião") + chamadas e ata MUSE;
---   - Evento/lote MUSE, item de patrimônio MUSE e pessoa MUSE.
+--   - Evento/lote MUSE, item de patrimônio MUSE e pessoa MUSE;
+--   - 3 registros de reteste de 29/12: post Marketing, patrocinador (R$ 1,00)
+--     e fornecedor "TESTE MUSE - APAGAR (reteste)".
 --
 -- FORA do escopo (listados para decisão separada do Marco, NÃO apagar aqui):
 --   - 3 patrocinadores seed/suspeitos, 3 sócios seed/suspeitos, 2 posts e
@@ -40,17 +45,16 @@
 --      trg_patrimony_movements_no_delete são desativados temporariamente
 --      dentro da transação e reativados antes do COMMIT. Em erro/rollback os
 --      triggers permanecem ativos.
---   5) AUDITORIA: as linhas de finance_audit_log geradas pelos registros de
---      teste são removidas ao final. Se a política de auditoria exigir
---      preservá-las, remover o DELETE de finance_audit_log antes de executar.
---   6) Executar em janela de manutenção, com backup/PITR disponível. Todos os
---      IDs são explícitos; não há TRUNCATE nem exclusão em cascata ampla.
+--   5) AUDITORIA: finance_audit_log é PRESERVADO integralmente (decisão do
+--      Marco); este script não altera nem remove nenhuma linha de auditoria.
+--   6) Executar em janela de manutenção, com snapshot lógico prévio confirmado.
+--      Todos os IDs são explícitos; não há TRUNCATE nem exclusão em cascata ampla.
 -- ============================================================================
 
 begin;
 
 -- ---------------------------------------------------------------------------
--- 1) FINANCEIRO: anexo -> lançamentos -> categoria/conta -> auditoria
+-- 1) FINANCEIRO: anexo -> lançamentos -> categoria/conta (auditoria preservada)
 -- ---------------------------------------------------------------------------
 
 update public.finance_entries
@@ -168,19 +172,6 @@ where id = '4dc671e9-a14e-430d-a727-00dd75b7b21b'; -- TESTE MUSE - APAGAR (categ
 delete from public.finance_accounts
 where id = 'ef1a8075-2dfa-414e-bbef-44e4037fb4f8'; -- TESTE MUSE - APAGAR (conta)
 
--- Auditoria gerada pelos registros financeiros de teste
-delete from public.finance_audit_log
-where record_id in (
-  '5e11c435-a967-4939-b70f-2a371ceb63c5',
-  'fd4262dc-4140-44ce-893c-e65a17945f82',
-  '12f80e38-878c-441c-841b-e580d2921832',
-  'ca8984d2-0c2b-4cf0-b80f-e213a0fc32db',
-  '66610678-b495-4219-b445-416e0b1eef6c',
-  '0a6adde6-aa46-4737-a10d-277deb390e2a',
-  '4dc671e9-a14e-430d-a727-00dd75b7b21b',
-  'ef1a8075-2dfa-414e-bbef-44e4037fb4f8'
-);
-
 -- ---------------------------------------------------------------------------
 -- 5) ESPORTES: presenças -> sessões -> vínculos -> atletas -> modalidade MUSE
 -- ---------------------------------------------------------------------------
@@ -290,6 +281,20 @@ alter table public.patrimony_movements enable trigger trg_patrimony_movements_no
 delete from public.people_directory
 where id = '0142ea00-ecb5-4871-b1bd-539c67a6f9bd'; -- TESTE MUSE - APAGAR (pessoa)
 
+-- ---------------------------------------------------------------------------
+-- 10) RETESTE BLOCO A (29/12): post Marketing, patrocinador e fornecedor
+--     (sem lançamentos financeiros, cotações ou produtos vinculados)
+-- ---------------------------------------------------------------------------
+
+delete from public.marketing_posts
+where id = '41c8eb87-dbf1-4bd6-9e71-e94570ea6f5f'; -- TESTE MUSE - APAGAR (reteste bloco A)
+
+delete from public.sponsors_partners
+where id = '8c175fcf-5c42-43f3-897a-cd95938257ac'; -- TESTE MUSE - APAGAR (reteste), R$ 1,00
+
+delete from public.suppliers
+where id = '6db4420b-a518-473b-804a-558b728d9616'; -- TESTE MUSE - APAGAR (reteste)
+
 commit;
 
 -- ============================================================================
@@ -327,8 +332,13 @@ commit;
 -- select 'evento_teste', count(*) from public.parties_events
 --  where id = 'dc6eaf02-cde8-4479-81df-a3e78b50e4da'
 -- union all
--- select 'auditoria_teste', count(*) from public.finance_audit_log
---  where record_id in ('5e11c435-a967-4939-b70f-2a371ceb63c5','fd4262dc-4140-44ce-893c-e65a17945f82',
---                      '12f80e38-878c-441c-841b-e580d2921832','ca8984d2-0c2b-4cf0-b80f-e213a0fc32db',
---                      '66610678-b495-4219-b445-416e0b1eef6c','4dc671e9-a14e-430d-a727-00dd75b7b21b',
---                      'ef1a8075-2dfa-414e-bbef-44e4037fb4f8');
+-- select 'reteste_post', count(*) from public.marketing_posts
+--  where id = '41c8eb87-dbf1-4bd6-9e71-e94570ea6f5f'
+-- union all
+-- select 'reteste_patrocinador', count(*) from public.sponsors_partners
+--  where id = '8c175fcf-5c42-43f3-897a-cd95938257ac'
+-- union all
+-- select 'reteste_fornecedor', count(*) from public.suppliers
+--  where id = '6db4420b-a518-473b-804a-558b728d9616'
+-- union all
+-- select 'auditoria_preservada', count(*) from public.finance_audit_log; -- deve permanecer 184
