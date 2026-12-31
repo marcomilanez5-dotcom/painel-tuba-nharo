@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Boxes, Plus, Search, RefreshCw, Pencil, Archive, History, Package, ArrowRightLeft, Wrench, Undo2, Handshake, SlidersHorizontal, Eye } from 'lucide-react'
 import { useToast } from '../context/ToastContext'
+import { friendlyError } from '../lib/errors'
 import {
   listarCategorias, salvarCategoria, listarItens, listarItensPublicos, salvarItem,
   listarMovimentacoes, registrarMovimentacao,
@@ -79,7 +80,7 @@ export default function Patrimonio() {
       setMovs(ms)
       setPublicos(pubs)
     } catch (e) {
-      setErro(e?.message || 'Erro ao carregar patrimônio.')
+      setErro(friendlyError(e, { fallback: 'Erro ao carregar patrimônio.', context: 'Patrimonio.carregar' }).message)
     } finally {
       setLoading(false)
     }
@@ -110,7 +111,14 @@ export default function Patrimonio() {
 
   const abrirItem = (item = null) => setModalItem(item ? { ...item, estimated_value: item.estimated_value ?? '' } : { ...ITEM_VAZIO })
   const abrirCat = (cat = null) => setModalCat(cat ? { ...cat } : { ...CAT_VAZIA })
-  const abrirMov = (item = null) => setModalMov({ ...MOV_VAZIA, item_id: item?.id || '', origin_location: item?.location || '', movement_date: new Date().toISOString().slice(0, 16) })
+  const abrirMov = (item = null) => setModalMov({
+    ...MOV_VAZIA,
+    item_id: item?.id || '',
+    origin_location: item?.location || '',
+    new_quantity_total: item ? (item.quantity_total ?? '') : '',
+    new_quantity_available: item ? (item.quantity_available ?? '') : '',
+    movement_date: new Date().toISOString().slice(0, 16),
+  })
 
   const salvarCat = async (e) => {
     e.preventDefault()
@@ -124,7 +132,7 @@ export default function Patrimonio() {
       })
       push(modalCat.id ? 'Categoria atualizada.' : 'Categoria criada.')
       setModalCat(null)
-    } catch (err) { push(err?.message || 'Erro ao salvar categoria.', 'erro') }
+    } catch (err) { push(friendlyError(err, { fallback: 'Erro ao salvar categoria.', context: 'Patrimonio.salvarCat' }).message, 'erro') }
     finally { setSalvando(false) }
   }
 
@@ -139,7 +147,7 @@ export default function Patrimonio() {
       })
       push(modalItem.id ? 'Item atualizado.' : `Item cadastrado${saved.code ? ` (${saved.code})` : ''}.`)
       setModalItem(null)
-    } catch (err) { push(err?.message || 'Erro ao salvar item.', 'erro') }
+    } catch (err) { push(friendlyError(err, { fallback: 'Erro ao salvar item.', context: 'Patrimonio.salvarItem' }).message, 'erro') }
     finally { setSalvando(false) }
   }
 
@@ -149,7 +157,7 @@ export default function Patrimonio() {
       const saved = await salvarItem({ ...item, active: false, condition_state: 'BAIXADO', quantity_available: 0 })
       setItens((prev) => prev.map((i) => i.id === saved.id ? saved : i))
       push('Item arquivado/baixado.')
-    } catch (err) { push(err?.message || 'Erro ao arquivar item.', 'erro') }
+    } catch (err) { push(friendlyError(err, { fallback: 'Erro ao arquivar item.', context: 'Patrimonio.arquivarItem' }).message, 'erro') }
   }
 
   const salvarMov = async (e) => {
@@ -162,7 +170,7 @@ export default function Patrimonio() {
       setMovs(novosMovs)
       push('Movimentação registrada.')
       setModalMov(null)
-    } catch (err) { push(err?.message || 'Erro ao registrar movimentação.', 'erro') }
+    } catch (err) { push(friendlyError(err, { fallback: 'Erro ao registrar movimentação.', context: 'Patrimonio.salvarMov' }).message, 'erro') }
     finally { setSalvando(false) }
   }
 
@@ -351,10 +359,10 @@ export default function Patrimonio() {
               <Campo label="Item" required><select value={modalMov.item_id} onChange={(e) => { const it = itens.find((x) => x.id === e.target.value); setModalMov((m) => ({ ...m, item_id: e.target.value, origin_location: it?.location || m.origin_location, new_quantity_total: it?.quantity_total ?? '', new_quantity_available: it?.quantity_available ?? '' })) }} className={inputCls} required><option value="">Selecione...</option>{itens.filter((i) => i.active || i.id === modalMov.item_id).map((i) => <option key={i.id} value={i.id}>{i.code} — {i.name}</option>)}</select></Campo>
               <Campo label="Tipo" required><select value={modalMov.movement_type} onChange={(e) => setModalMov((m) => ({ ...m, movement_type: e.target.value }))} className={inputCls}>{TIPOS_MOVIMENTACAO.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></Campo>
               {modalMov.movement_type !== 'AJUSTE' ? (
-                <Campo label="Quantidade"><input type="number" min="0.01" step="0.01" value={modalMov.quantity} onChange={(e) => setModalMov((m) => ({ ...m, quantity: e.target.value }))} className={inputCls} /></Campo>
+                <Campo label="Quantidade" required><input type="number" min="0.01" step="0.01" required value={modalMov.quantity} onChange={(e) => setModalMov((m) => ({ ...m, quantity: e.target.value }))} className={inputCls} /></Campo>
               ) : (<>
-                <Campo label="Novo total"><input type="number" min="0" step="0.01" value={modalMov.new_quantity_total} onChange={(e) => setModalMov((m) => ({ ...m, new_quantity_total: e.target.value }))} className={inputCls} /></Campo>
-                <Campo label="Novo disponível"><input type="number" min="0" step="0.01" value={modalMov.new_quantity_available} onChange={(e) => setModalMov((m) => ({ ...m, new_quantity_available: e.target.value }))} className={inputCls} /></Campo>
+                <Campo label="Novo total" required><input type="number" min="0" step="0.01" required value={modalMov.new_quantity_total} onChange={(e) => setModalMov((m) => ({ ...m, new_quantity_total: e.target.value }))} className={inputCls} /></Campo>
+                <Campo label="Novo disponível" required><input type="number" min="0" step="0.01" required value={modalMov.new_quantity_available} onChange={(e) => setModalMov((m) => ({ ...m, new_quantity_available: e.target.value }))} className={inputCls} /></Campo>
               </>)}
               <Campo label="Data/hora"><input type="datetime-local" value={modalMov.movement_date} onChange={(e) => setModalMov((m) => ({ ...m, movement_date: e.target.value }))} className={inputCls} /></Campo>
               <Campo label="Origem"><input value={modalMov.origin_location || ''} onChange={(e) => setModalMov((m) => ({ ...m, origin_location: e.target.value }))} className={inputCls} /></Campo>

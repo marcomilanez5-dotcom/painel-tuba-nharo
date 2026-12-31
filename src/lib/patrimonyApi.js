@@ -1,5 +1,8 @@
 import { supabase, isSupabaseConfigured } from './supabase'
 import { friendlyError } from './errors'
+import { montarPayloadMovimentacao, TIPOS_MOVIMENTACAO } from './patrimonyMovement'
+
+export { TIPOS_MOVIMENTACAO }
 
 function garantir() {
   if (!isSupabaseConfigured || !supabase) throw new Error('Supabase não configurado.')
@@ -28,14 +31,6 @@ export const ESTADOS_PATRIMONIO = [
   { value: 'ATENCAO', label: 'Atenção' },
   { value: 'MANUTENCAO', label: 'Manutenção' },
   { value: 'BAIXADO', label: 'Baixado' },
-]
-export const TIPOS_MOVIMENTACAO = [
-  { value: 'EMPRESTIMO', label: 'Empréstimo' },
-  { value: 'DEVOLUCAO', label: 'Devolução' },
-  { value: 'TRANSFERENCIA', label: 'Transferência' },
-  { value: 'MANUTENCAO', label: 'Manutenção' },
-  { value: 'BAIXA', label: 'Baixa' },
-  { value: 'AJUSTE', label: 'Ajuste' },
 ]
 
 function normalizarCategoria(row) {
@@ -198,25 +193,7 @@ export async function listarMovimentacoes({ itemId } = {}) {
  */
 export async function registrarMovimentacao(payload) {
   garantir()
-  const itemId = payload.item_id
-  if (!itemId) throw new Error('Item inválido.')
-  const type = String(payload.movement_type || '').toUpperCase()
-  if (!TIPOS_MOVIMENTACAO.some((t) => t.value === type)) throw new Error('Tipo de movimentação inválido.')
-
-  const rpcPayload = {
-    p_item_id: itemId,
-    p_type: type,
-    p_qty: payload.quantity ?? 1,
-    p_origin: clean(payload.origin_location) || null,
-    p_dest: clean(payload.destination_location) || null,
-    p_resp: clean(payload.responsible_name) || null,
-    p_auth: clean(payload.authorized_by) || null,
-    p_reason: clean(payload.reason) || null,
-    p_notes: clean(payload.notes) || null,
-    p_movement_date: payload.movement_date || new Date().toISOString(),
-    p_new_quantity_total: payload.new_quantity_total ?? null,
-    p_new_quantity_available: payload.new_quantity_available ?? null,
-  }
+  const rpcPayload = montarPayloadMovimentacao(payload)
 
   const { data, error } = await supabase.rpc('registrar_movimentacao_patrimonio', rpcPayload)
   if (error) throw msgErro(error, 'Erro ao registrar movimentação.')
@@ -225,7 +202,7 @@ export async function registrarMovimentacao(payload) {
   const { data: updated, error: readErr } = await supabase
     .from('patrimony_items')
     .select('*, patrimony_categories(id,name,slug)')
-    .eq('id', itemId)
+    .eq('id', rpcPayload.p_item_id)
     .single()
   if (readErr) throw msgErro(readErr, 'Movimentação registrada, mas falha ao recarregar o item.')
   return normalizarItem(updated)
