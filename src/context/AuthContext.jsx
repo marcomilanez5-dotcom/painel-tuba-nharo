@@ -132,7 +132,7 @@ export const AuthProvider = ({ children }) => {
     const emailPendenteConfirmacao = !!(authData?.user?.new_email) || (email !== currentEmail && String(authData?.user?.email || '').toLowerCase() !== email)
 
     const profilePatch = emailPendenteConfirmacao
-      ? { name }
+      ? { name, primeiro_acesso: false }
       : { name, email, primeiro_acesso: false }
 
     const { error: profileError } = await supabase
