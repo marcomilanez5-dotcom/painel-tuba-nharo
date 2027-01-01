@@ -264,8 +264,8 @@ export default function Cart({
               className="field py-1.5 text-[11px] w-20"
               type="number"
               step="0.01"
-              value={troco}
-              onChange={(e) => setTroco(Number(e.target.value) || 0)}
+              value={valorRecebido}
+              onChange={(e) => setValorRecebido(Number(e.target.value) || 0)}
             />
           </div>
           <div>
