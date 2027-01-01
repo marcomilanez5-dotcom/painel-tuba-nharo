@@ -332,19 +332,30 @@ export default function Vendedores() {
           </div>
         </div>
 
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div className="border border-line/70 bg-ink/30 px-3 py-2.5">
-            <p className="text-[10.5px] text-muted uppercase tracking-[0.12em]">Faturado</p>
-            <p className="mt-1 text-[18px] font-extrabold text-gold tnum">{brl(totalFaturado)}</p>
-          </div>
-          <div className="border border-line/70 bg-ink/30 px-3 py-2.5">
-            <p className="text-[10.5px] text-muted uppercase tracking-[0.12em]">Peças vendidas</p>
-            <p className="mt-1 text-[18px] font-extrabold text-bone tnum">{numero(totalPecas)}</p>
-          </div>
-          <div className="border border-line/70 bg-ink/30 px-3 py-2.5 col-span-2 sm:col-span-1">
-            <p className="text-[10.5px] text-muted uppercase tracking-[0.12em]">Vendedores no período</p>
-            <p className="mt-1 text-[18px] font-extrabold text-bone tnum">{numero(ranking.length)}</p>
-          </div>
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-busy={carregandoRank || undefined}>
+          {carregandoRank ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="border border-line/70 bg-ink/30 px-3 py-2.5" aria-hidden="true">
+                <div className="h-2.5 w-20 animate-pulse bg-line/25" />
+                <div className="mt-2.5 h-5 w-16 animate-pulse bg-line/25" />
+              </div>
+            ))
+          ) : (
+            <>
+              <div className="border border-line/70 bg-ink/30 px-3 py-2.5">
+                <p className="text-[10.5px] text-muted uppercase tracking-[0.12em]">Faturado</p>
+                <p className="mt-1 text-[18px] font-extrabold text-gold tnum">{brl(totalFaturado)}</p>
+              </div>
+              <div className="border border-line/70 bg-ink/30 px-3 py-2.5">
+                <p className="text-[10.5px] text-muted uppercase tracking-[0.12em]">Peças vendidas</p>
+                <p className="mt-1 text-[18px] font-extrabold text-bone tnum">{numero(totalPecas)}</p>
+              </div>
+              <div className="border border-line/70 bg-ink/30 px-3 py-2.5 col-span-2 sm:col-span-1">
+                <p className="text-[10.5px] text-muted uppercase tracking-[0.12em]">Vendedores no período</p>
+                <p className="mt-1 text-[18px] font-extrabold text-bone tnum">{numero(ranking.length)}</p>
+              </div>
+            </>
+          )}
         </div>
 
         {erroRank && <p className="mb-3 text-[12px] text-danger">{erroRank}</p>}

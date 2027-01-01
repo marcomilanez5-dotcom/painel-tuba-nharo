@@ -69,6 +69,7 @@ function SecaoTitulo({ icon: Icon, title, detail, action }) {
 export default function FinanceiroDashboard() {
   const { push } = useToast()
   const [carregando, setCarregando] = useState(true)
+  const [carregado, setCarregado] = useState(false)
   const [erro, setErro] = useState('')
   const [saldos, setSaldos] = useState([])
   const [categorias, setCategorias] = useState([])
@@ -133,6 +134,7 @@ export default function FinanceiroDashboard() {
       setErro(e.message || 'Erro ao carregar o financeiro.')
     } finally {
       setCarregando(false)
+      setCarregado(true)
     }
   }, [filtros])
 
@@ -200,6 +202,9 @@ export default function FinanceiroDashboard() {
   const contasAtivas = useMemo(() => saldos.filter((c) => c.active !== false), [saldos])
   const categoriasAtivas = useMemo(() => categorias.filter((c) => c.active !== false), [categorias])
 
+  // Skeleton apenas na primeira carga: refiltros mantêm os dados já carregados na tela.
+  const esqueleto = carregando && !carregado
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -236,56 +241,45 @@ export default function FinanceiroDashboard() {
         </div>
       )}
 
-      {carregando ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <div className="panel p-4 sm:p-5">
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-          </div>
-          <div className="panel p-4 sm:p-5">
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-          </div>
-          <section className="panel overflow-hidden">
-            <SecaoTitulo
-              icon={ReceiptTextIcon}
-              title="Lançamentos"
-              detail="Confirme previstos, cancele com motivo e acompanhe o caixa."
-            />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-          </section>
-          <section className="panel overflow-hidden">
-            <SecaoTitulo icon={CalendarClock} title="Contas vencidas / a vencer" detail="Previstos com vencimento." />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-          </section>
-          <section className="panel overflow-hidden">
-            <SecaoTitulo icon={TrendingUp} title="Resultado por evento" detail="Receitas e despesas confirmadas." />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-          </section>
-          <section className="panel overflow-hidden">
-            <SecaoTitulo icon={Wallet} title="Totais por categoria" detail={`Competência ${formatDate(mesAtual())}`} />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
-          </section>
-        </div>
-      ) : (
-        <SaldoCards saldos={saldos} resumoMes={resumoMesAtual} />
-      )}
+      {esqueleto ? <SkeletonSaldos /> : <SaldoCards saldos={saldos} resumoMes={resumoMesAtual} />}
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {esqueleto ? (
+          <>
+            <CardEsqueleto />
+            <CardEsqueleto />
+            <CardEsqueleto />
+          </>
+        ) : (
+          <>
+            <div className="panel p-4 sm:p-5">
+              <p className="text-[11px] font-medium text-muted">Lançamentos previstos (filtro atual)</p>
+              <p className="mt-2 text-[24px] font-extrabold tnum text-gold">{brl(previstosTotal)}</p>
+              <p className="mt-1 text-[11px] text-muted">
+                {lancamentos.filter((l) => l.status === 'PREVISTO').length} lançamento(s) previsto(s)
+              </p>
+            </div>
+            <div className="panel p-4 sm:p-5">
+              <p className="text-[11px] font-medium text-muted">Contas vencidas</p>
+              <p className={`mt-2 text-[24px] font-extrabold tnum ${vencidos.length ? 'text-[#ff8b96]' : 'text-bone'}`}>
+                {vencidos.length}
+              </p>
+              <p className="mt-1 text-[11px] text-muted">
+                {vencidos.length ? `${brl(vencidos.reduce((s, v) => s + Number(v.amount || 0), 0))} em atraso` : 'Nenhuma conta vencida'}
+              </p>
+            </div>
+            <div className="panel p-4 sm:p-5">
+              <p className="text-[11px] font-medium text-muted">Previsão do mês</p>
+              <p className="mt-2 text-[24px] font-extrabold tnum text-bone">
+                {brl(Number(resumoMesAtual.receitas_previstas || 0) - Number(resumoMesAtual.despesas_previstas || 0))}
+              </p>
+              <p className="mt-1 text-[11px] text-muted">
+                +{brl(resumoMesAtual.receitas_previstas)} / -{brl(resumoMesAtual.despesas_previstas)}
+              </p>
+            </div>
+          </>
+        )}
+      </section>
 
       {mostrarForm && (
         <LancamentoForm
@@ -332,6 +326,9 @@ export default function FinanceiroDashboard() {
               title="Contas vencidas / a vencer"
               detail="Previstos com vencimento."
             />
+            {esqueleto ? (
+              <LinhasEsqueleto n={4} />
+            ) : (
             <div className="divide-y divide-line/40">
               {upcoming.slice(0, 8).map((u) => {
                 const vencido = u.due_date < hojeISO()
@@ -359,10 +356,14 @@ export default function FinanceiroDashboard() {
                 <p className="px-5 py-8 text-center text-[12px] text-muted">Nenhum lançamento previsto com vencimento.</p>
               )}
             </div>
+            )}
           </section>
 
           <section className="panel overflow-hidden">
             <SecaoTitulo icon={TrendingUp} title="Resultado por evento" detail="Receitas e despesas confirmadas." />
+            {esqueleto ? (
+              <LinhasEsqueleto n={3} />
+            ) : (
             <div className="divide-y divide-line/40">
               {resultadosEvento.slice(0, 6).map((ev) => (
                 <div key={ev.event_id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
@@ -379,10 +380,14 @@ export default function FinanceiroDashboard() {
                 <p className="px-5 py-8 text-center text-[12px] text-muted">Nenhum evento com movimentação.</p>
               )}
             </div>
+            )}
           </section>
 
           <section className="panel overflow-hidden">
             <SecaoTitulo icon={Wallet} title="Totais por categoria" detail={`Competência ${formatDate(mesAtual())}`} />
+            {esqueleto ? (
+              <LinhasEsqueleto n={4} />
+            ) : (
             <div className="divide-y divide-line/40">
               {totaisCategoria.slice(0, 8).map((c) => (
                 <div key={`${c.category_id}-${c.month}`} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
@@ -404,6 +409,7 @@ export default function FinanceiroDashboard() {
                 <p className="px-5 py-8 text-center text-[12px] text-muted">Sem totais no mês atual.</p>
               )}
             </div>
+            )}
           </section>
         </div>
       </div>
@@ -417,5 +423,48 @@ function ReceiptTextIcon(props) {
       <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
       <path d="M14 8H8" /><path d="M16 12H8" /><path d="M13 16H8" />
     </svg>
+  )
+}
+
+/* Skeletons de carregamento: mesmo layout dos cards reais, sem exibir R$0,00. */
+function CardEsqueleto() {
+  return (
+    <div className="panel p-4 sm:p-5" aria-hidden="true">
+      <div className="h-3 w-28 animate-pulse bg-line/25" />
+      <div className="mt-3 h-7 w-24 animate-pulse bg-line/25" />
+      <div className="mt-2 h-3 w-36 animate-pulse bg-line/25" />
+    </div>
+  )
+}
+
+function LinhasEsqueleto({ n = 4 }) {
+  return (
+    <div className="p-4 sm:p-5" aria-hidden="true">
+      <div className="space-y-2.5">
+        {Array.from({ length: n }).map((_, i) => (
+          <div key={i} className="h-10 animate-pulse bg-line/25" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SkeletonSaldos() {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <CardEsqueleto key={i} />
+        ))}
+      </div>
+      <section className="panel p-4 sm:p-5" aria-hidden="true">
+        <div className="mb-3 h-4 w-40 animate-pulse bg-line/25" />
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-14 animate-pulse border border-line/70 bg-ink/25" />
+          ))}
+        </div>
+      </section>
+    </div>
   )
 }
