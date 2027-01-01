@@ -69,7 +69,7 @@ export default function PDV() {
   const [pixPayload, setPixPayload] = useState('')
   const [pixVendorName, setPixVendorName] = useState('')
   const [desconto, setDesconto] = useState(0)
-  const [troco, setTroco] = useState(0)
+  const [valorRecebido, setValorRecebido] = useState(0)
 
   useEffect(() => {
     if (authLoading) return
@@ -123,8 +123,10 @@ export default function PDV() {
   }
 
   const categorias = useMemo(() => {
-    const presentes = new Set(produtos.map((p) => p.categoria))
-    return ['Todas', ...CATEGORIAS.filter((c) => presentes.has(c))]
+    const presentes = new Set(produtos.map((p) => p.categoria).filter(Boolean))
+    // Categorias reais do catálogo: conhecidas na ordem fixa + extras (ex. Acessórios, Vestuário) em ordem alfabética.
+    const extras = [...presentes].filter((c) => !CATEGORIAS.includes(c)).sort((a, b) => a.localeCompare(b))
+    return ['Todas', ...CATEGORIAS.filter((c) => presentes.has(c)), ...extras]
   }, [produtos])
 
   const filtrados = useMemo(() => {
@@ -248,12 +250,6 @@ export default function PDV() {
     setPinModalAberto(true)
   }
 
-  const calcularDescontoETroco = () => {
-    const totalComDesconto = total - (total * desconto / 100)
-    const valorPago = totalComDesconto + troco
-    return { totalComDesconto, troco: troco >= 0 ? troco : 0 }
-  }
-
   const finalizar = abrirPinModal
 
   const feedbackPinInvalido = (msg = 'PIN inválido. Tente novamente.') => {
@@ -277,7 +273,6 @@ export default function PDV() {
     }
     setEnviando(true)
     try {
-      const { totalComDesconto, troco: trocoCalc } = calcularDescontoETroco()
       const venda = await vender({
         itens,
         formaPagamento: pagamento,
@@ -295,7 +290,7 @@ export default function PDV() {
       setPin('')
       setPinErro('')
       setVendedorPin(null)
-      setTroco(trocoCalc)
+      setValorRecebido(0)
       push('Venda registrada e estoque atualizado.')
     } catch (e) {
       push(e?.message || 'Não foi possível registrar a venda.', 'erro')
@@ -487,8 +482,8 @@ export default function PDV() {
             bloqueioVenda={bloqueioVenda}
             desconto={desconto}
             setDesconto={setDesconto}
-            troco={troco}
-            setTroco={setTroco}
+            valorRecebido={valorRecebido}
+            setValorRecebido={setValorRecebido}
           />
         </div>
       </aside>
@@ -557,6 +552,10 @@ export default function PDV() {
               recibo={recibo}
               onNovaVenda={novaVenda}
               bloqueioVenda={bloqueioVenda}
+              desconto={desconto}
+              setDesconto={setDesconto}
+              valorRecebido={valorRecebido}
+              setValorRecebido={setValorRecebido}
               compacto
             />
           </div>

@@ -91,8 +91,6 @@ export default function Cart({
   compacto = false,
   desconto = 0,
   setDesconto = () => {},
-  troco = 0,
-  setTroco = () => {},
   valorRecebido = 0,
   setValorRecebido = () => {},
 }) {
@@ -100,8 +98,9 @@ export default function Cart({
     return <Recibo venda={recibo} onNovaVenda={onNovaVenda} />
   }
 
+  const vazio = itens.length === 0
   const totalComDesconto = total - (total * desconto / 100)
-  const trocoFormatado = Math.max(0, valorRecebido - totalComDesconto)
+  const troco = Math.max(0, valorRecebido - totalComDesconto)
   const cartaoSemTipo = pagamento === 'cartao' && !cartaoTipo
 
   return (
@@ -258,26 +257,27 @@ export default function Cart({
           </div>
         </div>
 
-        <div className="mb-4 flex items-end justify-between">
+        <div className="mb-4 flex items-end justify-between gap-2">
           <div>
             <p className="text-[11px] text-muted">Valor recebido (R$)</p>
             <input
               className="field py-1.5 text-[11px] w-20"
               type="number"
+              min="0"
               step="0.01"
               value={valorRecebido}
-              onChange={(e) => {
-                const v = Number(e.target.value) || 0
-                setValorRecebido(v)
-              }}
+              onChange={(e) =>
+                setValorRecebido(e.target.value === '' ? 0 : Number(e.target.value))
+              }
             />
           </div>
-          <div>
-            <p className="text-[11px] text-muted">Troco: R$ {brl(trocoFormatado)}</p>
-          </div>
-          <div>
+          <div className="text-right">
             <p className="text-[11px] text-muted">Total com desconto</p>
             <p className="text-[22px] font-bold text-gold tnum">{brl(totalComDesconto)}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] text-muted">Troco</p>
+            <p className="text-[16px] font-bold text-bone tnum">{brl(troco)}</p>
           </div>
         </div>
 
