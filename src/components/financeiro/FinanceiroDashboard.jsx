@@ -236,35 +236,56 @@ export default function FinanceiroDashboard() {
         </div>
       )}
 
-      <SaldoCards saldos={saldos} resumoMes={resumoMesAtual} />
-
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <div className="panel p-4 sm:p-5">
-          <p className="text-[11px] font-medium text-muted">Lançamentos previstos (filtro atual)</p>
-          <p className="mt-2 text-[24px] font-extrabold tnum text-gold">{brl(previstosTotal)}</p>
-          <p className="mt-1 text-[11px] text-muted">
-            {lancamentos.filter((l) => l.status === 'PREVISTO').length} lançamento(s) previsto(s)
-          </p>
+      {carregando ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="panel p-4 sm:p-5">
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+          </div>
+          <div className="panel p-4 sm:p-5">
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+          </div>
+          <section className="panel overflow-hidden">
+            <SecaoTitulo
+              icon={ReceiptTextIcon}
+              title="Lançamentos"
+              detail="Confirme previstos, cancele com motivo e acompanhe o caixa."
+            />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+          </section>
+          <section className="panel overflow-hidden">
+            <SecaoTitulo icon={CalendarClock} title="Contas vencidas / a vencer" detail="Previstos com vencimento." />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+          </section>
+          <section className="panel overflow-hidden">
+            <SecaoTitulo icon={TrendingUp} title="Resultado por evento" detail="Receitas e despesas confirmadas." />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+          </section>
+          <section className="panel overflow-hidden">
+            <SecaoTitulo icon={Wallet} title="Totais por categoria" detail={`Competência ${formatDate(mesAtual())}`} />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+            <div className="h-14 animate-pulse bg-panel/40 border border-line/50" />
+          </section>
         </div>
-        <div className="panel p-4 sm:p-5">
-          <p className="text-[11px] font-medium text-muted">Contas vencidas</p>
-          <p className={`mt-2 text-[24px] font-extrabold tnum ${vencidos.length ? 'text-[#ff8b96]' : 'text-bone'}`}>
-            {vencidos.length}
-          </p>
-          <p className="mt-1 text-[11px] text-muted">
-            {vencidos.length ? `${brl(vencidos.reduce((s, v) => s + Number(v.amount || 0), 0))} em atraso` : 'Nenhuma conta vencida'}
-          </p>
-        </div>
-        <div className="panel p-4 sm:p-5">
-          <p className="text-[11px] font-medium text-muted">Previsão do mês</p>
-          <p className="mt-2 text-[24px] font-extrabold tnum text-bone">
-            {brl(Number(resumoMesAtual.receitas_previstas || 0) - Number(resumoMesAtual.despesas_previstas || 0))}
-          </p>
-          <p className="mt-1 text-[11px] text-muted">
-            +{brl(resumoMesAtual.receitas_previstas)} / -{brl(resumoMesAtual.despesas_previstas)}
-          </p>
-        </div>
-      </section>
+      ) : (
+        <SaldoCards saldos={saldos} resumoMes={resumoMesAtual} />
+      )}
 
       {mostrarForm && (
         <LancamentoForm

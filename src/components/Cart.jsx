@@ -100,7 +100,8 @@ export default function Cart({
     return <Recibo venda={recibo} onNovaVenda={onNovaVenda} />
   }
 
-  const vazio = itens.length === 0
+  const totalComDesconto = total - (total * desconto / 100)
+  const trocoFormatado = Math.max(0, valorRecebido - totalComDesconto)
   const cartaoSemTipo = pagamento === 'cartao' && !cartaoTipo
 
   return (
@@ -265,15 +266,18 @@ export default function Cart({
               type="number"
               step="0.01"
               value={valorRecebido}
-              onChange={(e) => setValorRecebido(Number(e.target.value) || 0)}
+              onChange={(e) => {
+                const v = Number(e.target.value) || 0
+                setValorRecebido(v)
+              }}
             />
           </div>
           <div>
-            <p className="text-[11px] text-muted">Troco: R$ {brl(Math.max(0, valorRecebido - (total - (total * desconto / 100))))}</p>
+            <p className="text-[11px] text-muted">Troco: R$ {brl(trocoFormatado)}</p>
           </div>
           <div>
             <p className="text-[11px] text-muted">Total com desconto</p>
-            <p className="text-[22px] font-bold text-gold tnum">{brl(total - (total * desconto / 100))}</p>
+            <p className="text-[22px] font-bold text-gold tnum">{brl(totalComDesconto)}</p>
           </div>
         </div>
 

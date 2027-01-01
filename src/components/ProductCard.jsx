@@ -58,10 +58,17 @@ export default function ProductCard({ produto, reservado = {}, onAdicionar, some
             const ativo = flash === variant.id
 
             const classe = somenteLeitura
-              ? `inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold ${
+              ? `inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold cursor-default ${
                   esgotado
-                    ? 'cursor-default border-line/60 bg-ink/20 text-muted/35'
-                    : 'cursor-default border-line bg-ink/40 text-bone/90'
+                    ? 'border-line/60 bg-ink/20 text-muted/35'
+                    : 'border-line bg-ink/40 text-bone/90'
+                }`
+              : `press inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold transition-colors ${
+                  ativo
+                    ? 'border-brand bg-brand text-ink'
+                    : esgotado
+                      ? 'cursor-not-allowed border-line/60 bg-ink/20 text-muted/35'
+                      : 'border-line bg-ink/40 text-bone/90 hover:border-brand/60 hover:text-brand'
                 }`
               : `press inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold transition-colors ${
                   ativo
