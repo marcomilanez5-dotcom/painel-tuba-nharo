@@ -14,8 +14,10 @@ const ConfirmContext = createContext(null)
 
 export function ConfirmProvider({ children }) {
   const [pedido, setPedido] = useState(null)
+  const [texto, setTexto] = useState('')
   const resolverRef = useRef(null)
   const confirmarBtnRef = useRef(null)
+  const campoRef = useRef(null)
 
   const fechar = useCallback((resultado) => {
     if (resolverRef.current) {
@@ -23,6 +25,7 @@ export function ConfirmProvider({ children }) {
       resolverRef.current = null
     }
     setPedido(null)
+    setTexto('')
   }, [])
 
   const confirmar = useCallback((opcoes = {}) => {
@@ -31,6 +34,7 @@ export function ConfirmProvider({ children }) {
       // Só um diálogo por vez: um pedido novo cancela o anterior.
       if (resolverRef.current) resolverRef.current(false)
       resolverRef.current = resolve
+      setTexto('')
       setPedido({
         titulo: opts.titulo || 'Confirmar ação',
         mensagem: opts.mensagem || '',
@@ -38,6 +42,7 @@ export function ConfirmProvider({ children }) {
         textoConfirmar: opts.textoConfirmar || 'Confirmar',
         textoCancelar: opts.textoCancelar || 'Cancelar',
         perigo: opts.perigo !== false,
+        campoTexto: opts.campoTexto || null,
       })
     })
   }, [])
@@ -50,7 +55,8 @@ export function ConfirmProvider({ children }) {
       if (e.key === 'Escape') fechar(false)
     }
     window.addEventListener('keydown', onKey)
-    confirmarBtnRef.current?.focus()
+    if (pedido.campoTexto) campoRef.current?.focus()
+    else confirmarBtnRef.current?.focus()
     return () => {
       document.body.style.overflow = prev
       window.removeEventListener('keydown', onKey)
@@ -86,6 +92,38 @@ export function ConfirmProvider({ children }) {
                 {pedido.detalhe && <p className="mt-1 text-[11.5px] leading-relaxed text-muted/80">{pedido.detalhe}</p>}
               </div>
             </div>
+            {pedido.campoTexto && (
+              <div className="mt-4">
+                <label
+                  htmlFor="confirm-dialog-texto"
+                  className="block text-[11px] font-semibold text-muted"
+                >
+                  {pedido.campoTexto.rotulo || 'Informe um motivo'}
+                  {pedido.campoTexto.obrigatorio !== false && (
+                    <span className="ml-1 text-danger">*</span>
+                  )}
+                </label>
+                <input
+                  ref={campoRef}
+                  id="confirm-dialog-texto"
+                  type="text"
+                  value={texto}
+                  onChange={(e) => setTexto(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && texto.trim() && pedido.campoTexto.obrigatorio !== false) {
+                      fechar(texto.trim())
+                    }
+                  }}
+                  placeholder={pedido.campoTexto.placeholder || ''}
+                  className="field mt-1.5 py-2 text-[12.5px]"
+                />
+                {pedido.campoTexto.obrigatorio !== false && !texto.trim() && (
+                  <p className="mt-1 text-[10.5px] text-muted/80">
+                    Preencha o campo para continuar.
+                  </p>
+                )}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
@@ -97,8 +135,9 @@ export function ConfirmProvider({ children }) {
               <button
                 ref={confirmarBtnRef}
                 type="button"
-                onClick={() => fechar(true)}
-                className={`press px-4 py-2 text-[12px] font-bold ${
+                disabled={!!pedido.campoTexto && pedido.campoTexto.obrigatorio !== false && !texto.trim()}
+                onClick={() => fechar(pedido.campoTexto ? texto.trim() : true)}
+                className={`press px-4 py-2 text-[12px] font-bold disabled:cursor-not-allowed disabled:opacity-45 ${
                   pedido.perigo
                     ? 'border border-danger/60 bg-danger/15 text-[#ff8b96] hover:bg-danger/25'
                     : 'cut bg-brand text-ink hover:bg-[#4cc1ff]'

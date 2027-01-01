@@ -149,6 +149,8 @@ export async function buscarVendas(limite = 60) {
 
   return (data ?? []).map((v) => ({
     id: v.id,
+    status: v.status ?? 'ATIVA',
+    cancel_reason: v.cancel_reason ?? null,
     total: Number(v.total_amount ?? v.total ?? 0),
     forma_pagamento: String(v.payment_method ?? v.forma_pagamento ?? '').trim().toLowerCase(),
     detalhe_pagamento: v.customer_name ?? v.detalhe_pagamento ?? '',
@@ -324,7 +326,8 @@ export function calcularMetricas(vendas, produtos) {
   let pecas = 0
   let custo = 0
 
-  for (const venda of vendas) {
+  const ativas = (vendas ?? []).filter((v) => v.status !== 'CANCELADO')
+  for (const venda of ativas) {
     total += venda.total
     for (const item of venda.itens) {
       pecas += item.quantidade
@@ -334,7 +337,7 @@ export function calcularMetricas(vendas, produtos) {
 
   return {
     total,
-    vendas: vendas.length,
+    vendas: ativas.length,
     pecas,
     custo,
     liquido: total - custo,
@@ -351,7 +354,7 @@ export function serieUltimosDias(vendas, dias = 7) {
     return { data, total: 0, vendas: 0 }
   })
 
-  for (const venda of vendas) {
+  for (const venda of (vendas ?? []).filter((v) => v.status !== 'CANCELADO')) {
     const d = new Date(venda.created_at)
     d.setHours(0, 0, 0, 0)
     const ponto = pontos.find((p) => p.data.getTime() === d.getTime())
@@ -796,7 +799,7 @@ export async function cancelVenda(saleId, cancelReason = null) {
       log: false,
     })
   }
-  return data
+  return Array.isArray(result) ? (result[0] ?? null) : result
 }
 
 function inicioPeriodoRanking(periodo) {
@@ -823,12 +826,12 @@ export async function buscarRankingVendas(periodo = 'mes') {
   const inicio = inicioPeriodoRanking(periodo)
   let q = supabase
     .from('sales')
-    .select('id, seller_name, total_amount, created_at, sale_items(quantity)')
+    .select('id, status, seller_name, total_amount, created_at, sale_items(quantity)')
   if (inicio) q = q.gte('created_at', inicio)
   let { data, error } = await q
   if (error) {
     console.warn('[buscarRankingVendas] fallback sem sale_items:', error.message)
-    let q2 = supabase.from('sales').select('id, seller_name, total_amount, created_at')
+    let q2 = supabase.from('sales').select('id, status, seller_name, total_amount, created_at')
     if (inicio) q2 = q2.gte('created_at', inicio)
     const res2 = await q2
     data = res2.data
@@ -843,7 +846,7 @@ export async function buscarRankingVendas(periodo = 'mes') {
   }
 
   const map = new Map()
-  for (const sale of data ?? []) {
+  for (const sale of (data ?? []).filter((s) => s.status !== 'CANCELADO')) {
     const name = String(sale.seller_name ?? '').trim() || 'Sem vendedor'
     const prev = map.get(name) || { seller_name: name, total: 0, vendas: 0, pecas: 0 }
     prev.total += Number(sale.total_amount ?? 0)

@@ -5,7 +5,7 @@ import { useDados } from '../context/DataContext'
 import { brl } from '../lib/format'
 
 export default function Vendas() {
-  const { vendas, carregando } = useDados()
+  const { vendas, carregando, recarregar } = useDados()
   const [busca, setBusca] = useState('')
 
   const filtradas = useMemo(() => {
@@ -19,7 +19,8 @@ export default function Vendas() {
     })
   }, [vendas, busca])
 
-  const total = filtradas.reduce((soma, v) => soma + v.total, 0)
+  const ativas = filtradas.filter((v) => v.status !== 'CANCELADO')
+  const total = ativas.reduce((soma, v) => soma + v.total, 0)
 
   return (
     <div className="space-y-5">
@@ -81,7 +82,7 @@ export default function Vendas() {
             ))}
           </div>
         ) : (
-          <VendasTable vendas={filtradas} />
+          <VendasTable vendas={filtradas} onCancelado={() => recarregar(true)} />
         )}
       </section>
     </div>

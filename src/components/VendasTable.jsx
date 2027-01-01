@@ -1,9 +1,10 @@
-import { Banknote, CreditCard, QrCode, ReceiptText, AlertTriangle, X } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Banknote, CreditCard, QrCode, ReceiptText, AlertTriangle } from 'lucide-react'
 import { useConfirm } from '../components/ConfirmDialog'
 import { useToast } from '../context/ToastContext'
+import { useDados } from '../context/DataContext'
 import { cancelVenda as apiCancelVenda } from '../lib/api'
-import { brl, numero, quando, iniciais, rotuloPagamento } from '../lib/format'
+import { friendlyError } from '../lib/errors'
+import { brl, quando, iniciais, rotuloPagamento } from '../lib/format'
 
 const ESTILO_PAGAMENTO = {
   pix: { Icon: QrCode, classe: 'border-brand/25 bg-brand/8 text-brand' },
@@ -36,6 +37,7 @@ function StatusVendaBadge({ status, cancelReason }) {
     return (
       <span
         className="inline-flex items-center gap-1 border px-2 py-0.5 text-[9px] font-medium text-danger bg-danger/10 text-danger"
+        title={cancelReason || undefined}
       >
         <AlertTriangle size={9} strokeWidth={1.5} />
         CANCELADO
@@ -45,11 +47,46 @@ function StatusVendaBadge({ status, cancelReason }) {
   return null
 }
 
-export default function VendasTable({ vendas, limite }) {
-  const navigate = useNavigate()
+export default function VendasTable({ vendas, limite, onCancelado }) {
   const { push } = useToast()
   const confirmar = useConfirm()
+  const { recarregar } = useDados()
   const lista = limite ? vendas.slice(0, limite) : vendas
+
+  async function handleCancelarVenda(venda) {
+    const motivo = await confirmar({
+      titulo: 'Cancelar venda',
+      mensagem: `Cancelar a venda de ${venda.vendedor?.nome ?? 'Vendedor'} no valor de ${brl(venda.total)}?`,
+      detalhe:
+        'A venda e o lançamento financeiro vinculado serão marcados como cancelados. Esta ação não pode ser desfeita.',
+      textoConfirmar: 'Cancelar venda',
+      textoCancelar: 'Manter venda',
+      perigo: true,
+      campoTexto: {
+        rotulo: 'Motivo do cancelamento',
+        placeholder: 'Ex.: erro de cadastro, devolução…',
+        obrigatorio: true,
+      },
+    })
+    if (typeof motivo !== 'string' || !motivo.trim()) return
+
+    try {
+      const resultado = await apiCancelVenda(venda.id, motivo.trim())
+      if (resultado && resultado.success === false) {
+        push(resultado.message || 'Não foi possível cancelar a venda.', 'erro')
+        return
+      }
+      push('Venda cancelada com sucesso. O lançamento financeiro vinculado também foi cancelado.', 'sucesso')
+      if (onCancelado) onCancelado()
+      else await recarregar(true)
+    } catch (err) {
+      const erro = friendlyError(err, {
+        fallback: 'Não foi possível cancelar a venda. Tente novamente.',
+        context: 'handleCancelarVenda',
+      })
+      push(erro.message, 'erro')
+    }
+  }
 
   if (!lista.length) {
     return (
@@ -109,7 +146,9 @@ export default function VendasTable({ vendas, limite }) {
                 </td>
                 <td className="py-2.5 pl-3 pr-4 text-right text-[12.5px] font-semibold text-gold tnum sm:pr-5">
                   {brl(venda.total)}
-                  {venda.status === 'CANCELADO' && <StatusVendaBadge status={venda.status} cancelReason={venda.cancel_reason} />}
+                  {venda.status === 'CANCELADO' && (
+                    <StatusVendaBadge status={venda.status} cancelReason={venda.cancel_reason} />
+                  )}
                 </td>
                 <td className="py-2.5 pl-3 pr-4 text-right text-[11px]">
                   {venda.status === 'CANCELADO' ? 'CANCELADO' : 'ATIVA'}
@@ -117,6 +156,7 @@ export default function VendasTable({ vendas, limite }) {
                 <td className="py-2.5 pl-3 pr-4 text-right">
                   {venda.status !== 'CANCELADO' && (
                     <button
+                      type="button"
                       onClick={() => handleCancelarVenda(venda)}
                       className="press text-[10px] font-bold text-danger hover:text-[#ff8b96] ml-2"
                       title="Cancelar venda"
@@ -148,6 +188,11 @@ export default function VendasTable({ vendas, limite }) {
               <div className="mt-1.5">
                 <PagamentoBadge forma={venda.forma_pagamento} detalhe={venda.detalhe_pagamento} />
               </div>
+              {venda.status === 'CANCELADO' && (
+                <div className="mt-1.5">
+                  <StatusVendaBadge status={venda.status} cancelReason={venda.cancel_reason} />
+                </div>
+              )}
             </div>
             <div className="shrink-0 text-right">
               <p className="text-[12.5px] font-semibold text-gold tnum">{brl(venda.total)}</p>
@@ -156,9 +201,11 @@ export default function VendasTable({ vendas, limite }) {
               </p>
               {venda.status !== 'CANCELADO' && (
                 <button
+                  type="button"
                   onClick={() => handleCancelarVenda(venda)}
                   className="press text-[10px] font-bold text-danger hover:text-[#ff8b96] ml-2"
-                  >Cancelar
+                >
+                  Cancelar
                 </button>
               )}
             </div>
