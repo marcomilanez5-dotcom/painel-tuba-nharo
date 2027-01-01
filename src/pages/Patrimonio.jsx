@@ -269,7 +269,7 @@ export default function Patrimonio() {
                     <td className="py-3"><div className="flex justify-end gap-2 flex-wrap">
                       <button type="button" onClick={() => abrirMov(i)} className="press border border-brand/35 bg-brand/5 px-2.5 py-1.5 text-[11px] text-brand inline-flex items-center gap-1"><ArrowRightLeft size={12} /> Movimentar</button>
                       <button type="button" onClick={() => abrirItem(i)} className="press border border-line px-2.5 py-1.5 text-[11px] text-muted hover:text-bone inline-flex items-center gap-1"><Pencil size={12} /> Editar</button>
-                      {i.active && <button type="button" onClick={() => arquivarItem(i)} className="press border border-danger/30 px-2.5 py-1.5 text-[11px] text-danger hover:bg-danger/10 inline-flex items-center gap-1"><Archive size={12} /> Baixar</button>}
+                      {i.active && <button type="button" onClick={() => baixarItem(i)} className="press border border-danger/30 px-2.5 py-1.5 text-[11px] text-danger hover:bg-danger/10 inline-flex items-center gap-1"><Archive size={12} /> Baixar</button>}
                     </div></td>
                   </tr>
                 ))}
