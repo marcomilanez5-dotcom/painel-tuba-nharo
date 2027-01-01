@@ -51,6 +51,15 @@ export const codigoVenda = (id = '') => {
   return (limpo.slice(-6) || 'TNHARO').padStart(4, '0')
 }
 
+export const normalizarTexto = (texto) => {
+  if (!texto) return ''
+  return String(texto)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+}
+
 export const rotuloPagamento = {
   pix: 'PIX',
   dinheiro: 'Dinheiro',

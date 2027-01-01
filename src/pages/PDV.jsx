@@ -68,6 +68,8 @@ export default function PDV() {
   const [pixModalAberto, setPixModalAberto] = useState(false)
   const [pixPayload, setPixPayload] = useState('')
   const [pixVendorName, setPixVendorName] = useState('')
+  const [desconto, setDesconto] = useState(0)
+  const [troco, setTroco] = useState(0)
 
   useEffect(() => {
     if (authLoading) return
@@ -142,14 +144,20 @@ export default function PDV() {
 
   const total = itens.reduce((soma, i) => soma + i.preco * i.quantidade, 0)
   const pecas = itens.reduce((soma, i) => soma + i.quantidade, 0)
+  const subtotal = total
 
   const adicionar = (produto, variant) => {
     if (recibo) setRecibo(null)
+    // Estoque só é descontado no checkout (vender), não ao adicionar ao carrinho.
+    // O cálculo de disponibilidade usa o estoque real menos o já reservado no carrinho.
     const noCarrinho = reservado[variant.id] ?? 0
     const disponivel = variant.estoque - noCarrinho
+    // Avisa se não há estoque livre, MAS permite adicionar para o usuário decidir (ex.: comprar lote futuro).
     if (disponivel <= 0) {
-      push(`Sem estoque livre de ${produto.nome} (${variant.tamanho}).`, 'erro')
-      return false
+      const faltando = -disponivel
+      const unidadeTxt = faltando > 1 ? 'unidades' : 'unidade'
+      const msg = `Atenção: estoque insuficiente de ${produto.nome} (${variant.tamanho}). Só ${faltando} ${unidadeTxt} faltando no carrinho.`
+      push(msg, 'alerta')
     }
 
     setItens((atuais) => {
@@ -169,10 +177,11 @@ export default function PDV() {
           tamanho: variant.tamanho,
           preco: produto.preco,
           quantidade: 1,
+          // estoque aqui é apenas informativo; o real será computed no registrarVenda
           estoque: variant.estoque,
         },
       ]
-    })
+    ])
     return true
   }
 
@@ -239,6 +248,12 @@ export default function PDV() {
     setPinModalAberto(true)
   }
 
+  const calcularDescontoETroco = () => {
+    const totalComDesconto = total - (total * desconto / 100)
+    const valorPago = totalComDesconto + troco
+    return { totalComDesconto, troco: troco >= 0 ? troco : 0 }
+  }
+
   const finalizar = abrirPinModal
 
   const feedbackPinInvalido = (msg = 'PIN inválido. Tente novamente.') => {
@@ -262,8 +277,14 @@ export default function PDV() {
     }
     setEnviando(true)
     try {
-      // seller_id vem da sessão/perfil; seller_name vem do PIN validado por RPC.
-      const venda = await vender({ itens, formaPagamento: pagamento, sellerName: nomePin, cardType: pagamento === 'cartao' ? cartaoTipo : null })
+      const { totalComDesconto, troco: trocoCalc } = calcularDescontoETroco()
+      const venda = await vender({
+        itens,
+        formaPagamento: pagamento,
+        sellerName: nomePin,
+        cardType: pagamento === 'cartao' ? cartaoTipo : null,
+        desconto,
+      })
       setRecibo(venda)
       setItens([])
       setGavetaAberta(false)
@@ -274,6 +295,7 @@ export default function PDV() {
       setPin('')
       setPinErro('')
       setVendedorPin(null)
+      setTroco(trocoCalc)
       push('Venda registrada e estoque atualizado.')
     } catch (e) {
       push(e?.message || 'Não foi possível registrar a venda.', 'erro')
@@ -463,6 +485,10 @@ export default function PDV() {
             recibo={recibo}
             onNovaVenda={novaVenda}
             bloqueioVenda={bloqueioVenda}
+            desconto={desconto}
+            setDesconto={setDesconto}
+            troco={troco}
+            setTroco={setTroco}
           />
         </div>
       </aside>
