@@ -67,35 +67,6 @@ export default function VendasTable({ vendas, limite }) {
     )
   }
 
-  async function handleCancelarVenda(venda) {
-    const ok = await confirmar({
-      titulo: 'Cancelar venda',
-      mensagem: `Cancelar venda #${venda.id}?`,
-      detalhe: 'Esta ação reverterá o estoque ao catálogo e cancelará o lançamento financeiro vinculado. Informe o motivo:',
-      textoConfirmar: 'Cancelar',
-      textoCancelar: 'Manter',
-      perigo: true,
-    })
-    if (!ok) return
-
-    const motivo = prompt('Motivo do cancelamento:') || 'Cancelamento via interface'
-    if (!motivo.trim()) {
-      push('Motivo é obrigatório para cancelamento.', 'erro')
-      return
-    }
-
-    try {
-      const result = await apiCancelVenda(venda.id, motivo)
-      if (result?.success) {
-        push('Venda cancelada com sucesso. Estoque restituído e lançamento financeiro cancelado.', 'sucesso')
-      } else {
-        push(result?.message || 'Erro desconhecido ao cancelar.', 'erro')
-      }
-    } catch (err) {
-      push(err?.message || 'Não foi possível cancelar a venda.', 'erro')
-    }
-  }
-
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
@@ -107,6 +78,8 @@ export default function VendasTable({ vendas, limite }) {
               <th className="px-3 py-2.5 font-medium">Pagamento</th>
               <th className="px-3 py-2.5 font-medium">Quando</th>
               <th className="py-2.5 pl-3 pr-4 text-right font-medium sm:pr-5">Total</th>
+              <th className="py-2.5 pl-3 pr-4 text-right font-medium sm:pr-5">Status</th>
+              <th className="py-2.5 pl-3 pr-4 text-right font-medium sm:pr-5">Ações</th>
             </tr>
           </thead>
           <tbody>
@@ -137,6 +110,20 @@ export default function VendasTable({ vendas, limite }) {
                 <td className="py-2.5 pl-3 pr-4 text-right text-[12.5px] font-semibold text-gold tnum sm:pr-5">
                   {brl(venda.total)}
                   {venda.status === 'CANCELADO' && <StatusVendaBadge status={venda.status} cancelReason={venda.cancel_reason} />}
+                </td>
+                <td className="py-2.5 pl-3 pr-4 text-right text-[11px]">
+                  {venda.status === 'CANCELADO' ? 'CANCELADO' : 'ATIVA'}
+                </td>
+                <td className="py-2.5 pl-3 pr-4 text-right">
+                  {venda.status !== 'CANCELADO' && (
+                    <button
+                      onClick={() => handleCancelarVenda(venda)}
+                      className="press text-[10px] font-bold text-danger hover:text-[#ff8b96] ml-2"
+                      title="Cancelar venda"
+                    >
+                      Cancelar
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -171,9 +158,7 @@ export default function VendasTable({ vendas, limite }) {
                 <button
                   onClick={() => handleCancelarVenda(venda)}
                   className="press text-[10px] font-bold text-danger hover:text-[#ff8b96] ml-2"
-                  title="Cancelar venda"
-                >
-                  <X size={12} />
+                  >Cancelar
                 </button>
               )}
             </div>
