@@ -35,12 +35,18 @@ export default function ModalPrimeiroAcesso() {
 
     setSalvando(true)
     try {
-      const result = await concluirPrimeiroAcesso({ nome: nomeLimpo, novoEmail: emailLimpo, novaSenha })
-      if (result?.pendingEmailConfirmation) {
-        setInfo(result.message || 'Enviamos um link de confirmação para o novo e-mail. Confirme-o para concluir o primeiro acesso.')
+      const result = await concluirPrimeiroAcesso({ nome: nomeLimpo, novoEmail: emailLimpo })
+      if (result?.success) {
+        // RPC confirmou primeiro_acesso=false -> fecha modal e mostra toast
+        push('Acesso ativado com sucesso! Bem-vindo(a) à gestão da Tubá-Nharô.')
+        // O componente <Outlet/> ou o pai tratará o fechamento,
+        // mas como o modal verifica profile?.primeiro_acesso, ele sumirá automaticamente.
+        // Se precisar forçar o fechamento imediato, poderia chamar um callback,
+        // mas o pattern do projeto é confiar no profile state update.
         return
       }
-      push('Acesso ativado com sucesso! Bem-vindo(a) à gestão da Tubá-Nharô.')
+      // Se o RPC retornou error ou dados inválidos, mostrar erro
+      setErro(result?.message || 'Não foi possível ativar seu acesso. Tente novamente.')
     } catch (err) {
       console.error('Erro no primeiro acesso:', err)
       setErro(err?.message || 'Não foi possível ativar seu acesso. Tente novamente.')

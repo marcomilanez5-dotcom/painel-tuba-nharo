@@ -120,65 +120,27 @@ export const AuthProvider = ({ children }) => {
       return { success: true }
     }
 
-    const { data: authData, error: authError } = await supabase.auth.updateUser({ email, password })
-    if (authError) {
-      throw friendlyAuthError(authError, 'Não foi possível atualizar seu acesso. Tente novamente.')
-    }
-
-    const userId = authData?.user?.id || user?.id
-    if (!userId) throw new Error('Sessão inválida. Faça login novamente.')
-
-    const currentEmail = String(user?.email || profile?.email || '').trim().toLowerCase()
-    const emailPendenteConfirmacao = !!(authData?.user?.new_email) || (email !== currentEmail && String(authData?.user?.email || '').toLowerCase() !== email)
-
-    const profilePatch = emailPendenteConfirmacao
-      ? { name, primeiro_acesso: false }
-      : { name, email, primeiro_acesso: false }
-
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .update(profilePatch)
-      .eq('id', userId)
-
-    if (profileError) {
-      throw friendlyError(profileError, {
-        fallback: 'Não foi possível salvar seu perfil. Tente novamente.',
-        permission: 'Você não tem permissão para atualizar seu perfil.',
-        context: 'primeiro_acesso/profile',
+    // Usa RPC security definer para contornar RLS e garantir update
+    const { data, error } = await supabase.rpc('concluir_primeiro_acesso', {
+      p_name: name,
+      p_email: email,
+    })
+    if (error) {
+      throw friendlyError(error, {
+        fallback: 'Não foi possível concluir o primeiro acesso. Tente novamente.',
+        permission: 'Somente a presidência pode executar esta operação.',
+        context: 'primeiro_acesso/rpc',
       })
     }
 
-    const { data: profileData, error: readError } = await supabase
-      .from('profiles')
-      .select('id, name, role, email, primeiro_acesso')
-      .eq('id', userId)
-      .maybeSingle()
-
-    if (readError) {
-      throw friendlyError(readError, {
-        fallback: 'Perfil atualizado, mas não foi possível recarregar seus dados. Entre novamente.',
-        context: 'primeiro_acesso/read',
-      })
+    // O retorno deve conter o perfil atualizado com primeiro_acesso=false
+    if (data && data.primeiro_acesso === false) {
+      setProfile(data)
+      return { success: true, profile: data }
     }
 
-    if (profileData) {
-      const normalized = { ...profileData, nome: profileData.name ?? profileData.nome }
-      setProfile(normalized)
-    } else {
-      setProfile((prev) => prev ? { ...prev, ...profilePatch, nome: name } : prev)
-    }
-
-    if (authData?.user) setUser(authData.user)
-
-    if (emailPendenteConfirmacao) {
-      return {
-        success: false,
-        pendingEmailConfirmation: true,
-        message: 'Enviamos um link de confirmação para o novo e-mail. Confirme-o para concluir o primeiro acesso. Sua senha já foi atualizada.',
-      }
-    }
-
-    return { success: true, profile: profileData ? { ...profileData, nome: profileData.name ?? profileData.nome } : null }
+    // Se o retorno não confirmar primeiro_acesso=false, falha
+    throw new Error('Não foi possível ativar o acesso: retorno do RPC não confirma atualização.')
   }
 
   return (
