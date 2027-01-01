@@ -80,6 +80,7 @@ export default function VendasTable({ vendas, limite, onCancelado }) {
       if (onCancelado) onCancelado()
       else await recarregar(true)
     } catch (err) {
+      console.error('[handleCancelarVenda] erro ao cancelar venda:', err)
       const erro = friendlyError(err, {
         fallback: 'Não foi possível cancelar a venda. Tente novamente.',
         context: 'handleCancelarVenda',

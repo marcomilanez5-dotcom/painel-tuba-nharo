@@ -773,10 +773,20 @@ export async function cancelVenda(saleId, cancelReason = null) {
 
   const { data: authData, error: authError } = await supabase.auth.getUser()
   const userId = authData?.user?.id
-  if (authError || !userId) throw new Error('Usuário não autenticado para cancelar venda.')
+  if (authError || !userId) {
+    console.error('[cancelVenda] falha de autenticação antes da RPC:', authError ?? 'usuário sem id')
+    throw friendlyError(authError || new Error('Usuário não autenticado para cancelar venda.'), {
+      fallback: 'Sua sessão expirou. Faça login novamente.',
+      context: 'cancelVenda/auth',
+      log: false,
+    })
+  }
 
   const cleanedReason = String(cancelReason ?? '').trim() || 'Cancelamento via interface'
 
+  // Assinatura aplicada em produção:
+  // cancel_venda(p_sale_id uuid, p_cancel_reason text, p_canceled_by uuid)
+  // returns table (success, sale_id, sale_status, finance_status, finance_id, message)
   const { data: result, error } = await supabase
     .rpc('cancel_venda', {
       p_sale_id: saleId,
@@ -785,21 +795,32 @@ export async function cancelVenda(saleId, cancelReason = null) {
     })
 
   if (error) {
-    const mensagem = String(error.message || '')
-    console.error('Erro detalhado Supabase [cancelVenda]:', {
-      code: error.code,
-      message: error.message,
-      details: error.details,
-      hint: error.hint,
+    // Erro real do Supabase sempre visível no console; o toast segue amigável.
+    console.error('[cancelVenda] erro real do Supabase (RPC cancel_venda):', error)
+    console.error('[cancelVenda] argumentos enviados:', {
+      p_sale_id: saleId,
+      p_cancel_reason: cleanedReason,
+      p_canceled_by_presente: Boolean(userId),
     })
     throw friendlyError(error, {
       fallback: 'Não foi possível cancelar a venda. Tente novamente.',
       permission: 'Sem permissão para cancelar vendas.',
       context: 'cancelVenda',
+      log: true,
+    })
+  }
+
+  // A RPC retorna uma tabela (array de linhas); a primeira linha é o resultado.
+  const linha = Array.isArray(result) ? (result[0] ?? null) : result
+  if (linha && linha.success === false) {
+    console.error('[cancelVenda] RPC retornou success=false:', linha)
+    throw friendlyError(new Error(String(linha.message || 'Venda não encontrada.')), {
+      fallback: 'Não foi possível cancelar a venda. Tente novamente.',
+      context: 'cancelVenda/result',
       log: false,
     })
   }
-  return Array.isArray(result) ? (result[0] ?? null) : result
+  return linha
 }
 
 function inicioPeriodoRanking(periodo) {
