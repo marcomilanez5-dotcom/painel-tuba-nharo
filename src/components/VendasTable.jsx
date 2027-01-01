@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useConfirm } from '../components/ConfirmDialog'
 import { useToast } from '../context/ToastContext'
 import { cancelVenda as apiCancelVenda } from '../lib/api'
+import { iniciais } from '../lib/format'
 
 const ESTILO_PAGAMENTO = {
   pix: { Icon: QrCode, classe: 'border-brand/25 bg-brand/8 text-brand' },
