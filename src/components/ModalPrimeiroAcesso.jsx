@@ -35,7 +35,7 @@ export default function ModalPrimeiroAcesso() {
 
     setSalvando(true)
     try {
-      const result = await concluirPrimeiroAcesso({ nome: nomeLimpo, novoEmail: emailLimpo })
+      const result = await concluirPrimeiroAcesso({ nome: nomeLimpo, novoEmail: emailLimpo, novaSenha })
       if (result?.success) {
         // RPC confirmou primeiro_acesso=false -> fecha modal e mostra toast
         push('Acesso ativado com sucesso! Bem-vindo(a) à gestão da Tubá-Nharô.')
