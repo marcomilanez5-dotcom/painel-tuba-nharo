@@ -131,7 +131,7 @@ export async function buscarVendas(limite = 60) {
   const { data, error } = await supabase
     .from('sales')
     .select(
-      `id, total_amount, payment_method, created_at, seller_id, seller_name, customer_name,
+      `id, status, cancel_reason, total_amount, payment_method, created_at, seller_id, seller_name, customer_name,
        profiles:seller_id ( name ),
        sale_items ( quantity, unit_price, product_id, variant_id,
          products ( name ),
