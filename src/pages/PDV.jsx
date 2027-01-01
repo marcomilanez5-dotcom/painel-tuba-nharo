@@ -181,7 +181,7 @@ export default function PDV() {
           estoque: variant.estoque,
         },
       ]
-    ])
+    })
     return true
   }
 

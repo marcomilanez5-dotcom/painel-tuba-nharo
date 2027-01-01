@@ -9,7 +9,7 @@ import {
   ShoppingBag,
   Trash2,
 } from 'lucide-react'
-import { brl, normalizarTexto } from '../lib/format'
+import { brl, normalizarTexto, rotuloPagamento, codigoVenda } from '../lib/format'
 
 const PAGAMENTOS = [
   { id: 'pix', rotulo: 'PIX', Icon: QrCode },
