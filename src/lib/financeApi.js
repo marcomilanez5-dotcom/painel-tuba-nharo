@@ -195,18 +195,62 @@ export async function listarLancamentos(filtros = {}) {
   if (kind) query = query.eq('kind', kind)
   if (categoryId) query = query.eq('category_id', categoryId)
   if (eventId) query = query.eq('event_id', eventId)
+  let todos = []
   if (busca?.trim()) {
-    const b = normalizarTexto(busca.trim()).replace(/[%_,().]/g, '').slice(0, 80)
-    if (b) query = query.or(`description.ilike.%${b}%,counterparty.ilike.%${b}%,document_number.ilike.%${b}%`)
+    // Busca SEM enviar ilike pro banco: trazer todos do periodo e filtrar no cliente
+    const query = supabase
+      .from('finance_entries')
+      .select(`id,kind,status,amount,entry_date,competence_date,due_date,paid_at,
+        account_id,destination_account_id,category_id,event_id,sale_id,
+        payment_method,card_type,description,counterparty,document_number,notes,
+        created_by,created_by_name,confirmed_at,canceled_at,cancel_reason,created_at,
+        finance_accounts:account_id(id,name,slug),
+        destination_account:destination_account_id(id,name,slug),
+        finance_categories:category_id(id,name,kind),
+        finance_events:event_id(id,name)`)
+      .order('entry_date', { ascending: false })
+      .limit(200)
+    
+    const { data, error } = await query
+    if (error) throw msgErro(error, 'Erro ao carregar lancamentos.')
+    
+    // Todos os lancamentos do periodo (sem filtro de termo no SQL)
+    todos = (data ?? []).map(normalizarEntry)
+    
+    // Filtrar client-side: normalizarTexto(description + ' ' + counterparty + ' ' + categoria)
+    const termoNormalizado = normalizarTexto(busca.trim())
+    const descricaoCompleta = (l) => {
+      const partes = []
+      if (l.description) partes.push(normalizarTexto(l.description))
+      if (l.counterparty) partes.push(normalizarTexto(l.counterparty))
+      if (l.finance_categories && l.finance_categories.name) partes.push(normalizarTexto(l.finance_categories.name))
+      return partes.join(' ')
+    }
+    
+    todos = todos.filter((l) => descricaoCompleta(l).includes(termoNormalizado))
   }
-  // accountId: lançamento pode estar na conta origem ou destino (transferência)
-  if (accountId && /^[0-9a-f-]{36}$/i.test(accountId)) {
-    query = query.or(`account_id.eq.${accountId},destination_account_id.eq.${accountId}`)
+  
+  // Se nao houver busca, trazer todos os lancamentos mantendo original
+  if (!busca) {
+    const query = supabase
+      .from('finance_entries')
+      .select(`id,kind,status,amount,entry_date,competence_date,due_date,paid_at,
+        account_id,destination_account_id,category_id,event_id,sale_id,
+        payment_method,card_type,description,counterparty,document_number,notes,
+        created_by,created_by_name,confirmed_at,canceled_at,cancel_reason,created_at,
+        finance_accounts:account_id(id,name,slug),
+        destination_account:destination_account_id(id,name,slug),
+        finance_categories:category_id(id,name,kind),
+        finance_events:event_id(id:name)`)
+      .order('entry_date', { ascending: false })
+      .limit(200)
+    
+    const { data, error } = await query
+    if (error) throw msgErro(error, 'Erro ao carregar lancamentos.')
+    todos = (data ?? []).map(normalizarEntry)
   }
-
-  const { data, error } = await query
-  if (error) throw msgErro(error, 'Erro ao carregar lançamentos.')
-  return (data ?? []).map(normalizarEntry)
+  
+  return todos
 }
 
 export async function criarLancamento(payload) {
