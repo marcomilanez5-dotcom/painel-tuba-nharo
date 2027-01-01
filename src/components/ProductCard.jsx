@@ -52,6 +52,7 @@ export default function ProductCard({ produto, reservado = {}, onAdicionar, some
         <div className="mt-2 flex flex-wrap gap-1">
           {produto.variants.map((variant) => {
             const noCarrinho = reservado[variant.id] ?? 0
+            const estoqueReal = variant.estoque
             const disponivel = Math.max(0, variant.estoque - noCarrinho)
             const esgotado = disponivel <= 0
             const ativo = flash === variant.id
@@ -93,7 +94,7 @@ export default function ProductCard({ produto, reservado = {}, onAdicionar, some
                     esgotado ? 'text-muted/35' : ativo ? 'text-ink/70' : 'text-muted/70'
                   }`}
                 >
-                  {disponivel}
+                  {estoqueReal}
                 </span>
               </button>
             )

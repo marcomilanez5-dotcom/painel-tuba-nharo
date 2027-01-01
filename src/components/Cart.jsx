@@ -274,17 +274,6 @@ export default function Cart({
           </div>
         </div>
 
-        <div className="mb-4 flex items-end justify-between">
-          <div>
-            <p className="text-[11px] text-muted">Total com desconto</p>
-            <p className="text-[22px] font-bold text-gold tnum">{brl(total - (total * desconto / 100))}</p>
-          </div>
-          <div>
-            <p className="text-[11px] text-muted">Troco</p>
-            <p className="text-[22px] font-bold text-brand tnum">{brl(Math.max(0, valorRecebido - (total - (total * desconto / 100))))}</p>
-          </div>
-        </div>
-
         <button
           type="button"
           onClick={onFinalizar}
