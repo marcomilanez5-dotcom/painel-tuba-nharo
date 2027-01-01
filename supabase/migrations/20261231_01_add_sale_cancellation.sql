@@ -38,7 +38,7 @@ returns table (
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as \$\$
+as $$
 declare
   v_sale public.sales%rowtype;
   v_finance public.finance_entries%rowtype;
@@ -52,6 +52,7 @@ begin
                    null::text as finance_status,
                    null::uuid as finance_id,
                    'ID da venda inválido.'::text as message;
+    return;
   end if;
 
   select * into v_sale from public.sales where id = p_sale_id;
@@ -62,6 +63,7 @@ begin
                    null::text as finance_status,
                    null::uuid as finance_id,
                    'Venda não encontrada.'::text as message;
+    return;
   end if;
 
   -- Já cancelada: idempotente, sem efeito colateral
@@ -72,13 +74,15 @@ begin
                    null::text as finance_status,
                    null::uuid as finance_id,
                    'Esta venda já está cancelada.'::text as message;
+    return;
   end if;
 
   -- 1. Atualizar status da venda (CDT: apenas status, sem updated_at)
   update public.sales set status = 'CANCELADO', cancel_reason = p_cancel_reason where id = p_sale_id;
 
   -- 2. Cancelar lançamento financeiro vinculado (se existir)
-  select * into v_finance from public.finance_entries where sale_id = p_sale_id and status = 'CONFIRMADO' limit 1;
+  select f.* into v_finance from public.finance_entries f
+    where f.sale_id = p_sale_id and f.status = 'CONFIRMADO' limit 1;
 
   if found then
     update public.finance_entries set status = 'CANCELADO', cancel_reason = p_cancel_reason where id = v_finance.id;
@@ -97,7 +101,7 @@ begin
                    'Venda cancelada.'::text as message;
 
 end;
-\$\$;
+$$;
 
 notify pgrst, 'reload schema';
 
