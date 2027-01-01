@@ -259,7 +259,7 @@ export default function Cart({
 
         <div className="mb-4 flex items-end justify-between">
           <div>
-            <p className="text-[11px] text-muted">Troco (R$)</p>
+            <p className="text-[11px] text-muted">Valor recebido (R$)</p>
             <input
               className="field py-1.5 text-[11px] w-20"
               type="number"
