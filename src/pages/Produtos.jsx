@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Plus, Pencil, Trash2, X, Save, Calculator, Package, Truck, Quote,
-  Search, RefreshCw, AlertTriangle, ChevronDown, ChevronUp, DollarSign, Archive,
+  Search, RefreshCw, AlertTriangle, ChevronDown, ChevronUp, DollarSign, Archive, RotateCcw,
 } from 'lucide-react'
 import { useDados } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
@@ -10,7 +10,7 @@ import { DEMO_MODE, supabase, isSupabaseConfigured } from '../lib/supabase'
 import {
   listarFornecedores, salvarFornecedor, excluirFornecedor,
   listarCotacoes, salvarCotacao, excluirCotacao,
-  salvarProduto, salvarVariantes, excluirProduto,
+  buscarProdutos, salvarProduto, salvarVariantes, excluirProduto, reativarProduto,
 } from '../lib/api'
 import { CATEGORIAS, TAMANHOS } from '../lib/demoData'
 import { brl } from '../lib/format'
@@ -218,6 +218,7 @@ function FormProduto({ inicial, fornecedores, onSalvar, onCancelar, salvando }) 
 
 function FornecedoresPanel({ fornecedores, onChanged }) {
   const { push } = useToast()
+  const confirmar = useConfirm()
   const [aberto, setAberto] = useState(false)
   const [form, setForm] = useState({ name: '', contato: '', telefone: '', email: '', observacoes: '' })
   const [salvando, setSalvando] = useState(false)
@@ -235,7 +236,8 @@ function FornecedoresPanel({ fornecedores, onChanged }) {
   }
 
   const remover = async (id) => {
-    if (!confirm('Excluir este fornecedor?')) return
+    const ok = await confirmar({ titulo: 'Excluir fornecedor', mensagem: 'Excluir este fornecedor?' })
+    if (!ok) return
     try { await excluirFornecedor(id); push('Fornecedor excluído.'); onChanged() }
     catch (e) { console.error(e); push(e.message || 'Erro ao excluir fornecedor.', 'erro') }
   }
@@ -368,6 +370,8 @@ export default function Produtos() {
   const { push } = useToast()
   const confirmar = useConfirm()
   const [busca, setBusca] = useState('')
+  const [filtroStatus, setFiltroStatus] = useState('ativos')
+  const [catalogo, setCatalogo] = useState([])
   const [editando, setEditando] = useState(null)
   const [salvando, setSalvando] = useState(false)
   const [fornecedores, setFornecedores] = useState([])
@@ -380,10 +384,29 @@ export default function Produtos() {
 
   useEffect(() => { carregarFornecedores() }, [])
 
+  // A tela de gestão lista também os inativos; o catálogo global (PDV) segue só ativos.
+  const carregarCatalogo = useCallback(async () => {
+    if (DEMO_MODE) { setCatalogo(produtos || []); return }
+    try {
+      setCatalogo(await buscarProdutos({ incluirInativos: true }))
+    } catch (e) {
+      console.error('Erro detalhado Supabase [Produtos.carregarCatalogo]:', e)
+      push(e.message || 'Não foi possível carregar os produtos. Tente novamente.', 'erro')
+    }
+  }, [produtos, push])
+
+  useEffect(() => { carregarCatalogo() }, [carregarCatalogo])
+
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase()
-    return (produtos || []).filter((p) => !q || p.nome.toLowerCase().includes(q) || (p.categoria || '').toLowerCase().includes(q))
-  }, [produtos, busca])
+    return (catalogo || []).filter((p) => {
+      if (filtroStatus === 'ativos' && p.ativo === false) return false
+      if (filtroStatus === 'inativos' && p.ativo !== false) return false
+      return !q || p.nome.toLowerCase().includes(q) || (p.categoria || '').toLowerCase().includes(q)
+    })
+  }, [catalogo, busca, filtroStatus])
+
+  const contInativos = (catalogo || []).filter((p) => p.ativo === false).length
 
   const abrirNovo = () => setEditando(vazioProduto())
   const abrirEditar = (p) => setEditando({
@@ -403,7 +426,7 @@ export default function Produtos() {
       await salvarVariantes(salvo.id, produto.variants)
       push(produto.id ? 'Produto atualizado.' : 'Produto criado.')
       setEditando(null)
-      await recarregar(true)
+      await Promise.all([carregarCatalogo(), recarregar(true)])
     } catch (e) { console.error('Erro detalhado Supabase [Produtos.salvar]:', e); push(e.message || 'Erro ao salvar produto.', 'erro') }
     finally { setSalvando(false) }
   }
@@ -413,12 +436,24 @@ export default function Produtos() {
     const ok = await confirmar({
       titulo: 'Arquivar produto',
       mensagem: `Arquivar "${produto.nome}"?`,
-      detalhe: 'Ele sairá do catálogo, mas o histórico será preservado.',
+      detalhe: 'Ele sairá do catálogo, mas o histórico será preservado e você poderá reativá-lo na aba Inativos.',
       textoConfirmar: 'Arquivar',
     })
     if (!ok) return
-    try { await excluirProduto(produto.id); push('Produto arquivado/oculto.'); await recarregar(true) }
-    catch (e) { console.error(e); push(e.message || 'Erro ao arquivar produto.', 'erro') }
+    try {
+      await excluirProduto(produto.id)
+      push('Produto arquivado/oculto. Reative na aba Inativos.')
+      await Promise.all([carregarCatalogo(), recarregar(true)])
+    } catch (e) { console.error(e); push(e.message || 'Erro ao arquivar produto.', 'erro') }
+  }
+
+  const reativar = async (produto) => {
+    if (DEMO_MODE) return push('Configure o Supabase para reativar produtos.', 'erro')
+    try {
+      await reativarProduto(produto.id)
+      push(`"${produto.nome}" reativado no catálogo.`)
+      await Promise.all([carregarCatalogo(), recarregar(true)])
+    } catch (e) { console.error('Erro detalhado Supabase [Produtos.reativar]:', e); push(e.message || 'Erro ao reativar produto.', 'erro') }
   }
 
   const totalEstoque = (p) => (p.variants || []).reduce((s, v) => s + Number(v.estoque || 0), 0)
@@ -452,7 +487,30 @@ export default function Produtos() {
 
       <div className="panel p-4">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[13px] font-bold">Produtos cadastrados <span className="text-muted font-normal">({filtrados.length})</span></p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-[13px] font-bold">Produtos cadastrados <span className="text-muted font-normal">({filtrados.length})</span></p>
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar produtos por status">
+              {[
+                { id: 'ativos', label: 'Ativos', count: (catalogo || []).length - contInativos },
+                { id: 'inativos', label: 'Inativos', count: contInativos },
+                { id: 'todos', label: 'Todos', count: (catalogo || []).length },
+              ].map((op) => (
+                <button
+                  key={op.id}
+                  type="button"
+                  onClick={() => setFiltroStatus(op.id)}
+                  aria-pressed={filtroStatus === op.id}
+                  className={`press border px-2.5 py-1 text-[11px] font-medium ${
+                    filtroStatus === op.id
+                      ? 'border-brand/50 bg-brand/12 text-brand'
+                      : 'border-line text-muted hover:border-brand/30 hover:text-bone'
+                  }`}
+                >
+                  {op.label} ({op.count})
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="relative w-full sm:w-72">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted/70" />
             <input className="field py-2 text-[13px]" placeholder="Buscar produto ou categoria..." value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -482,8 +540,13 @@ export default function Produtos() {
                 return (
                   <tr key={p.id} className="border-b border-line/40 align-top hover:bg-white/[0.02]">
                     <td className="py-3 pr-3">
-                      <p className="font-semibold text-bone">{p.nome}</p>
-                      <p className="text-[11px] text-muted">{p.categoria}{p.ativo === false ? ' · inativo' : ''}</p>
+                      <p className="flex flex-wrap items-center gap-1.5 font-semibold text-bone">
+                        {p.nome}
+                        {p.ativo === false && (
+                          <span className="border border-gold/35 bg-gold/10 px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wide text-gold">INATIVO</span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-muted">{p.categoria}</p>
                     </td>
                     <td className="px-3 py-3 tnum">{moeda(custo)}</td>
                     <td className="px-3 py-3 font-semibold text-gold tnum">{moeda(venda)}</td>
@@ -493,8 +556,14 @@ export default function Produtos() {
                     <td className="px-3 py-3 text-muted">{(p.variants || []).map((v) => `${v.tamanho}:${v.estoque}`).join(' · ') || '—'}</td>
                     <td className="py-3 pl-3">
                       <div className="flex justify-end gap-1.5">
+                        {p.ativo === false ? (
+                          <button type="button" onClick={() => reativar(p)} className="press inline-flex items-center gap-1.5 border border-brand/40 bg-brand/10 px-2.5 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/16" aria-label={`Reativar ${p.nome}`}>
+                            <RotateCcw size={13} /> Reativar
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => remover(p)} className="press grid size-8 place-items-center border border-line text-muted hover:text-gold hover:border-gold/40" aria-label={`Arquivar ${p.nome}`}><Archive size={14} /></button>
+                        )}
                         <button type="button" onClick={() => abrirEditar(p)} className="press grid size-8 place-items-center border border-line text-muted hover:text-brand hover:border-brand/40" aria-label={`Editar ${p.nome}`}><Pencil size={14} /></button>
-                        <button type="button" onClick={() => remover(p)} className="press grid size-8 place-items-center border border-line text-muted hover:text-gold hover:border-gold/40" aria-label={`Arquivar ${p.nome}`}><Archive size={14} /></button>
                       </div>
                     </td>
                   </tr>

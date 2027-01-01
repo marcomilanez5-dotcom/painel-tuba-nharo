@@ -52,7 +52,7 @@ export async function provisionarPerfil({ userId, email, name, role }) {
   return row ? { ...row, nome: row.name ?? row.nome } : null
 }
 
-export async function buscarProdutos() {
+export async function buscarProdutos({ incluirInativos = false } = {}) {
   console.log('[diagnóstico] Supabase configurado:', isSupabaseConfigured)
   if (!isSupabaseConfigured) throw new Error('Supabase não configurado.')
 
@@ -89,8 +89,9 @@ export async function buscarProdutos() {
     }
   }
 
-  return (data ?? [])
-    .filter((p) => p.ativo !== false)
+  const lista = (data ?? []).filter((p) => incluirInativos || p.ativo !== false)
+
+  return lista
     .map((p) => {
       const custo = Number(p.cost_price ?? p.preco_custo ?? p.custo ?? p.cost ?? 0)
       const preco = Number(p.price ?? p.preco_venda ?? p.preco ?? 0)
@@ -662,6 +663,19 @@ export async function excluirProduto(productId) {
       fallback: 'Não foi possível arquivar o produto. Tente novamente.',
       permission: 'Sem permissão para gerenciar produtos.',
       context: 'arquivarProduto',
+    })
+  }
+}
+
+export async function reativarProduto(productId) {
+  garantirSupabase()
+  if (!productId) throw new Error('Produto inválido.')
+  const { error } = await supabase.from('products').update({ ativo: true }).eq('id', productId)
+  if (error) {
+    throw friendlyError(error, {
+      fallback: 'Não foi possível reativar o produto. Tente novamente.',
+      permission: 'Sem permissão para gerenciar produtos.',
+      context: 'reativarProduto',
     })
   }
 }
