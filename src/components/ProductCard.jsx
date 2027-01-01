@@ -52,48 +52,48 @@ export default function ProductCard({ produto, reservado = {}, onAdicionar, some
         <div className="mt-2 flex flex-wrap gap-1">
           {produto.variants.map((variant) => {
             const noCarrinho = reservado[variant.id] ?? 0
-            const estoqueReal = variant.estoque
             const disponivel = Math.max(0, variant.estoque - noCarrinho)
             const esgotado = disponivel <= 0
             const ativo = flash === variant.id
+            const rotulo = `${produto.nome} · ${variant.tamanho} — ${esgotado ? 'sem estoque' : `${disponivel} em estoque`}`
 
-            const classe = somenteLeitura
-              ? `inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold cursor-default ${
-                  esgotado
-                    ? 'border-line/60 bg-ink/20 text-muted/35'
-                    : 'border-line bg-ink/40 text-bone/90'
-                }`
-              : `press inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold transition-colors ${
-                  ativo
-                    ? 'border-brand bg-brand text-ink'
-                    : esgotado
-                      ? 'cursor-not-allowed border-line/60 bg-ink/20 text-muted/35'
-                      : 'border-line bg-ink/40 text-bone/90 hover:border-brand/60 hover:text-brand'
-                }`
-              : `press inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold transition-colors ${
-                  ativo
-                    ? 'border-brand bg-brand text-ink'
-                    : esgotado
-                      ? 'cursor-not-allowed border-line/60 bg-ink/20 text-muted/35'
-                      : 'border-line bg-ink/40 text-bone/90 hover:border-brand/60 hover:text-brand'
-                }`
+            // Modo consulta: rótulo estático, sem aparência de botão clicável.
+            if (somenteLeitura) {
+              return (
+                <span
+                  key={variant.id}
+                  title={rotulo}
+                  className={`inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold ${
+                    esgotado
+                      ? 'border-line/60 bg-ink/20 text-muted/35'
+                      : 'border-line bg-ink/40 text-bone/90'
+                  }`}
+                >
+                  {variant.tamanho}
+                  <span
+                    className={`text-[9px] font-normal tnum ${esgotado ? 'text-muted/35' : 'text-muted/70'}`}
+                  >
+                    {variant.estoque}
+                  </span>
+                </span>
+              )
+            }
+
             return (
               <button
                 key={variant.id}
                 type="button"
-                disabled={somenteLeitura ? false : esgotado}
+                disabled={esgotado}
                 onClick={() => adicionar(variant)}
-                aria-label={
-                  somenteLeitura
-                    ? `${produto.nome}, tamanho ${variant.tamanho}, ${disponivel} em estoque`
-                    : `Adicionar ${produto.nome}, tamanho ${variant.tamanho}, ${disponivel} em estoque`
-                }
-                title={
-                  esgotado
-                    ? `${produto.nome} · ${variant.tamanho} sem estoque`
-                    : `${produto.nome} · ${variant.tamanho} — ${disponivel} em estoque`
-                }
-                className={classe}
+                aria-label={`Adicionar ${produto.nome}, tamanho ${variant.tamanho}, ${disponivel} em estoque`}
+                title={rotulo}
+                className={`press inline-flex items-center gap-0.5 border px-1.5 py-[5px] text-[10.5px] font-semibold transition-colors ${
+                  ativo
+                    ? 'border-brand bg-brand text-ink'
+                    : esgotado
+                      ? 'cursor-not-allowed border-line/60 bg-ink/20 text-muted/35'
+                      : 'border-line bg-ink/40 text-bone/90 hover:border-brand/60 hover:text-brand'
+                }`}
               >
                 {variant.tamanho}
                 <span
@@ -101,7 +101,7 @@ export default function ProductCard({ produto, reservado = {}, onAdicionar, some
                     esgotado ? 'text-muted/35' : ativo ? 'text-ink/70' : 'text-muted/70'
                   }`}
                 >
-                  {estoqueReal}
+                  {variant.estoque}
                 </span>
               </button>
             )

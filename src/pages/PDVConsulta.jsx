@@ -67,8 +67,10 @@ export default function PDVConsulta() {
   const [vendedorFiltro, setVendedorFiltro] = useState('')
 
   const categorias = useMemo(() => {
-    const presentes = new Set(produtos.map((p) => p.categoria))
-    return ['Todas', ...CATEGORIAS.filter((c) => presentes.has(c))]
+    const presentes = new Set(produtos.map((p) => p.categoria).filter(Boolean))
+    // Categorias reais do catálogo: conhecidas na ordem fixa + extras (ex. Acessórios, Vestuário) em ordem alfabética.
+    const extras = [...presentes].filter((c) => !CATEGORIAS.includes(c)).sort((a, b) => a.localeCompare(b))
+    return ['Todas', ...CATEGORIAS.filter((c) => presentes.has(c)), ...extras]
   }, [produtos])
 
   const filtrados = useMemo(() => {
