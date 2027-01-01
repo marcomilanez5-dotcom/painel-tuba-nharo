@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from './supabase'
 import { friendlyError } from './errors'
+import { normalizarTexto } from '../lib/format'
 
 /* ------------------------------------------------------------------ */
 /* Utilitários                                                         */
@@ -195,7 +196,7 @@ export async function listarLancamentos(filtros = {}) {
   if (categoryId) query = query.eq('category_id', categoryId)
   if (eventId) query = query.eq('event_id', eventId)
   if (busca?.trim()) {
-    const b = busca.trim().replace(/[%_,().]/g, '').slice(0, 80)
+    const b = normalizarTexto(busca.trim()).replace(/[%_,().]/g, '').slice(0, 80)
     if (b) query = query.or(`description.ilike.%${b}%,counterparty.ilike.%${b}%,document_number.ilike.%${b}%`)
   }
   // accountId: lançamento pode estar na conta origem ou destino (transferência)

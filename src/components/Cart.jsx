@@ -93,6 +93,8 @@ export default function Cart({
   setDesconto = () => {},
   troco = 0,
   setTroco = () => {},
+  valorRecebido = 0,
+  setValorRecebido = () => {},
 }) {
   if (recibo) {
     return <Recibo venda={recibo} onNovaVenda={onNovaVenda} />
@@ -251,7 +253,7 @@ export default function Cart({
               value={desconto}
               onChange={(e) => setDesconto(Number(e.target.value) || 0)}
             />
-            <span className="text-[10px] text-muted">até R$ 0,00</span>
+            <span className="text-[10px] text-muted">até 100%</span>
           </div>
         </div>
 
@@ -272,72 +274,14 @@ export default function Cart({
           </div>
         </div>
 
-        <div className="border-t border-line/70 px-4 pb-4 pt-3.5">
-          <p className="mb-2 text-[11px] font-medium text-muted">Forma de pagamento</p>
-          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Forma de pagamento">
-            {PAGAMENTOS.map(({ id, rotulo, Icon }) => {
-              const ativo = pagamento === id
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => {
-                    setPagamento(id)
-                    if (id !== 'cartao') setCartaoTipo('')
-                  }}
-                  aria-pressed={ativo}
-                  className={`press flex flex-col items-center gap-1 border py-2 text-[10.5px] font-medium transition-colors ${
-                    ativo
-                      ? 'border-brand/60 bg-brand/12 text-bone'
-                      : 'border-line bg-ink/40 text-muted hover:border-brand/35 hover:text-bone'
-                  }`}
-                >
-                  <Icon
-                    size={15}
-                    strokeWidth={1.8}
-                    className={ativo ? 'text-brand' : 'text-muted/80'}
-                  />
-                  {rotulo}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {pagamento === 'cartao' && (
-          <div className="mt-2.5 grid grid-cols-2 gap-1.5" role="group" aria-label="Tipo de cartão">
-            {[
-              { id: 'debito', rotulo: 'Cartão de Débito' },
-              { id: 'credito', rotulo: 'Cartão de Crédito' },
-            ].map(({ id, rotulo }) => {
-              const ativo = cartaoTipo === id
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setCartaoTipo(id)}
-                  aria-pressed={ativo}
-                  className={`press border px-2 py-2 text-[11px] font-semibold transition-colors ${
-                    ativo
-                      ? 'border-brand/60 bg-brand/12 text-brand'
-                      : 'border-line bg-ink/30 text-muted hover:border-brand/35 hover:text-bone'
-                  }`}
-                >
-                  {rotulo}
-                </button>
-              )
-            })}
-          </div>
-        )}
-
-        <div className="mt-4 flex items-end justify-between">
+        <div className="mb-4 flex items-end justify-between">
           <div>
             <p className="text-[11px] text-muted">Total com desconto</p>
             <p className="text-[22px] font-bold text-gold tnum">{brl(total - (total * desconto / 100))}</p>
           </div>
           <div>
             <p className="text-[11px] text-muted">Troco</p>
-            <p className="text-[22px] font-bold text-brand tnum">{brl(troco)}</p>
+            <p className="text-[22px] font-bold text-brand tnum">{brl(Math.max(0, valorRecebido - (total - (total * desconto / 100))))}</p>
           </div>
         </div>
 
