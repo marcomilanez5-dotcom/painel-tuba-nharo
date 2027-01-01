@@ -2,7 +2,7 @@ import { useState, Fragment } from 'react'
 import { CheckCircle2, Ban, ReceiptText, Paperclip } from 'lucide-react'
 import StatusBadge from './StatusBadge'
 import AnexosLancamento from './AnexosLancamento'
-import { brl, quando } from '../../lib/format'
+import { brl, quando, rotuloPagamento } from '../../lib/format'
 
 const KIND_LABEL = {
   RECEITA: { label: 'Receita', cls: 'text-brand' },
@@ -130,6 +130,14 @@ export default function LancamentosTable({
                     </td>
                     <td className={`px-3 py-3 text-[11.5px] font-medium ${kind.cls}`}>{kind.label}</td>
                     <td className="px-3 py-3">
+                      <p className="text-[10px] text-muted">
+                        {l.payment_method && rotuloPagamento[l.payment_method] || ''}
+                        {l.card_type && rotuloPagamento[l.card_type] && (
+                          <span className="text-[10px] text-brand ml-1">({rotuloPagamento[l.card_type]})</span>
+                        )}
+                      </p>
+                    </td>
+                    <td className="px-3 py-3">
                       <p className="text-[11.5px] text-bone/90">{categoria}</p>
                       <p className="text-[10.5px] text-muted">{conta}</p>
                     </td>
@@ -202,6 +210,7 @@ export default function LancamentosTable({
                     <span className={`text-[11px] font-semibold ${kind.cls}`}>{kind.label}</span>
                     <StatusBadge status={l.status} />
                     <span className="text-[10px] text-muted">{formatDate(l.entry_date)}</span>
+                    <span className="text-[10px] text-brand ml-1">{l.payment_method && rotuloPagamento[l.payment_method] || ''}</span>
                   </div>
                   <p className="mt-1 text-[12px] font-medium leading-snug">{l.description}</p>
                   <p className="mt-0.5 text-[10.5px] text-muted">

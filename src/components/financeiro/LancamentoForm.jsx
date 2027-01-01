@@ -29,6 +29,7 @@ const INITIAL = {
   category_id: '',
   event_id: '',
   payment_method: 'PIX',
+  card_type: '',
   description: '',
   counterparty: '',
   document_number: '',
@@ -187,6 +188,13 @@ export default function LancamentoForm({
             <option value="BOLETO">Boleto</option>
             <option value="OUTRO">Outro</option>
           </select>
+          {form.payment_method === 'CARTAO' && (
+            <select className={selectCls} value={form.card_type} onChange={(e) => set('card_type', e.target.value)} disabled={isTransfer}>
+              <option value="">Subtipo</option>
+              <option value="DEBITO">Débito</option>
+              <option value="CREDITO">Crédito</option>
+            </select>
+          )}
         </Campo>
 
         <Campo label="Vencimento">

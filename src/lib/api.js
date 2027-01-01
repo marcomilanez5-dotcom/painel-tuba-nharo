@@ -132,7 +132,7 @@ export async function buscarVendas(limite = 60) {
   const { data, error } = await supabase
     .from('sales')
     .select(
-      `id, status, cancel_reason, total_amount, payment_method, created_at, seller_id, seller_name, customer_name,
+      `id, status, cancel_reason, total_amount, payment_method, card_type, created_at, seller_id, seller_name, customer_name,
        profiles:seller_id ( name ),
        sale_items ( quantity, unit_price, product_id, variant_id,
          products ( name ),
@@ -237,8 +237,8 @@ export async function registrarVenda({ itens, formaPagamento, sellerName = null,
     throw new Error('Forma de pagamento inválida. Use PIX, DINHEIRO ou CARTAO.')
   }
 
-  // cardType é apenas UI/metadado local; não enviar para RPC/schema atual.
-  void cardType
+  // cardType é passado para a RPC e gravado na venda/financeiro (Item 4).
+  const pCardType = String(cardType ?? '').trim().toUpperCase() || null
 
   const pItems = (Array.isArray(itens) ? itens : []).map((i) => {
     const quantity = Math.max(1, Math.floor(Number(i.quantidade ?? i.quantity ?? 0)))
@@ -266,6 +266,7 @@ export async function registrarVenda({ itens, formaPagamento, sellerName = null,
     p_seller_name: resolvedName,
     p_customer_name: customerName ? String(customerName).trim() || null : null,
     p_payment_method: paymentMethod,
+    p_card_type: pCardType,
     p_items: pItems,
   }
 

@@ -55,4 +55,6 @@ export const rotuloPagamento = {
   pix: 'PIX',
   dinheiro: 'Dinheiro',
   cartao: 'Cartão',
+  debito: 'Cartão de Débito',
+  credito: 'Cartão de Crédito',
 }
