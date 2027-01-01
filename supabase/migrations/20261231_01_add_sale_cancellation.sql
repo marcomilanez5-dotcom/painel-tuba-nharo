@@ -19,8 +19,9 @@ update public.sales set status = 'ATIVA' where status is null;
 
 -- ----------------------------------------------------------------------------
 -- 2. Função RPC para cancelar venda (versão aplicada em produção)
--- Simplificada: sem fallback de estoque, sem updated_at no sales,
--- retornos com 'return' que encerram a função imediatamente em PL/pgSQL
+-- Reposição transacional de estoque via sale_items -> product_variants,
+-- sem updated_at no sales, retornos com 'return' que encerram a função
+-- imediatamente em PL/pgSQL
 -- ----------------------------------------------------------------------------
 create or replace function public.cancel_venda(
   p_sale_id uuid,
@@ -88,9 +89,21 @@ begin
     update public.finance_entries set status = 'CANCELADO', cancel_reason = p_cancel_reason where id = v_finance.id;
   end if;
 
-  -- 3. (Opcional em produção: sem fallback products.estoque)
-  -- Estoque mantido como estava; a responsabilidade de repor estoque
-  -- cabe ao processo de admin/financeiro, não ao cancelamento RPC.
+  -- 3. Reposição transacional de estoque (sale_items -> product_variants)
+  -- Casamento por product_id + size (coalesce 'Único'), somando as
+  -- quantidades dos itens da venda; roda na mesma transação da RPC.
+  update public.product_variants pv
+     set stock_quantity = coalesce(pv.stock_quantity, 0) + si.qty
+    from (
+      select i.product_id,
+             coalesce(i.size, 'Único') as size,
+             sum(i.quantity) as qty
+        from public.sale_items i
+       where i.sale_id = p_sale_id
+       group by i.product_id, coalesce(i.size, 'Único')
+    ) si
+   where pv.product_id = si.product_id
+     and coalesce(pv.size, 'Único') = si.size;
 
   -- 4. Retornar resumo
   return query select true::boolean as success,

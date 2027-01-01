@@ -56,7 +56,7 @@ export default function Vendas() {
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="panel px-4 py-3.5">
           <p className="text-[11px] text-muted">Registros</p>
-          <p className="mt-1 text-[22px] font-extrabold tnum">{filtradas.length}</p>
+          <p className="mt-1 text-[22px] font-extrabold tnum">{ativas.length}</p>
         </div>
         <div className="panel px-4 py-3.5">
           <p className="text-[11px] text-muted">Total filtrado</p>
@@ -65,7 +65,7 @@ export default function Vendas() {
         <div className="panel px-4 py-3.5">
           <p className="text-[11px] text-muted">Peças</p>
           <p className="mt-1 text-[22px] font-extrabold tnum">
-            {filtradas.reduce((s, v) => s + v.itens.reduce((a, i) => a + i.quantidade, 0), 0)}
+            {ativas.reduce((s, v) => s + v.itens.reduce((a, i) => a + i.quantidade, 0), 0)}
           </p>
         </div>
       </div>
