@@ -120,27 +120,68 @@ export const AuthProvider = ({ children }) => {
       return { success: true }
     }
 
-    // Usa RPC security definer para contornar RLS e garantir update
+    // 1) Atualiza credenciais no auth.users (e-mail + senha definitivos).
+    const { data: authData, error: authError } = await supabase.auth.updateUser({ email, password })
+    if (authError) {
+      console.error('[primeiro_acesso] auth.updateUser erro bruto:', authError)
+      throw friendlyAuthError(authError, 'Não foi possível atualizar seu acesso. Tente novamente.')
+    }
+
+    const userId = authData?.user?.id || user?.id
+    if (!userId) throw new Error('Sessão inválida. Faça login novamente.')
+
+    const currentEmail = String(user?.email || profile?.email || '').trim().toLowerCase()
+    const emailPendenteConfirmacao = !!(authData?.user?.new_email) || (email !== currentEmail && String(authData?.user?.email || '').toLowerCase() !== email)
+
+    // 2) RPC SECURITY DEFINER (contorna RLS): atualiza auth.uid() e retorna a linha.
+    //    Envia o e-mail atual quando a troca está pendente de confirmação.
+    const emailParaPerfil = emailPendenteConfirmacao ? currentEmail : email
+
     const { data, error } = await supabase.rpc('concluir_primeiro_acesso', {
       p_name: name,
-      p_email: email,
+      p_email: emailParaPerfil,
     })
+
     if (error) {
+      // Erro REAL no console — não mascarado sem registro.
+      console.error('[primeiro_acesso] RPC concluir_primeiro_acesso erro bruto:', {
+        code: error?.code,
+        status: error?.status,
+        message: error?.message,
+        details: error?.details,
+        hint: error?.hint,
+      })
+      // Falha de migração ausente no remoto: mensagem específica, não genérica.
+      const code = String(error?.code || '')
+      if (['PGRST202', 'PGRST204', 'PGRST205', '42883', '42P01', '42703'].includes(code) || /does not exist|could not find/i.test(String(error?.message || ''))) {
+        throw new Error('A função concluir_primeiro_acesso não existe no banco. Aplique a migração supabase/migrations/20270101_02_concluir_primeiro_acesso_rpc.sql no Supabase e tente novamente.')
+      }
       throw friendlyError(error, {
         fallback: 'Não foi possível concluir o primeiro acesso. Tente novamente.',
-        permission: 'Somente a presidência pode executar esta operação.',
+        permission: 'Você não tem permissão para atualizar seu perfil.',
         context: 'primeiro_acesso/rpc',
       })
     }
 
-    // O retorno deve conter o perfil atualizado com primeiro_acesso=false
-    if (data && data.primeiro_acesso === false) {
-      setProfile(data)
-      return { success: true, profile: data }
+    // 3) Só sucesso se o retorno do RPC confirmar primeiro_acesso=false.
+    if (!data || data.primeiro_acesso !== false) {
+      console.error('[primeiro_acesso] RPC retorno sem confirmação:', data)
+      throw new Error('Não foi possível ativar o acesso: retorno do banco não confirma a atualização.')
     }
 
-    // Se o retorno não confirmar primeiro_acesso=false, falha
-    throw new Error('Não foi possível ativar o acesso: retorno do RPC não confirma atualização.')
+    const normalized = { ...data, nome: data.name ?? data.nome }
+    setProfile(normalized)
+    if (authData?.user) setUser(authData.user)
+
+    if (emailPendenteConfirmacao) {
+      return {
+        success: true,
+        pendingEmailConfirmation: true,
+        message: 'Enviamos um link de confirmação para o novo e-mail. Confirme-o para concluir a atualização. Sua senha já foi atualizada.',
+      }
+    }
+
+    return { success: true, profile: normalized }
   }
 
   return (
